@@ -67,7 +67,7 @@ class ReceiverUpdate(private val activity:Activity,private val log:(String)->Uni
             var connection:HttpsURLConnection?=null
             try {
                 val request=ReceiverUpdatePolicy.url(endpoint).openConnection() as HttpsURLConnection
-                connection=request;request.connectTimeout=10000;request.readTimeout=10000;request.instanceFollowRedirects=false
+                connection=request;request.connectTimeout=10000;request.readTimeout=10000;request.instanceFollowRedirects=true
                 request.sslSocketFactory=UploadTlsSocketFactory(SSLSocketFactory.getDefault() as SSLSocketFactory)
                 request.setRequestProperty("Accept","application/json")
                 if(request.responseCode==404) {
@@ -124,7 +124,7 @@ class ReceiverUpdate(private val activity:Activity,private val log:(String)->Uni
                 check(directory.isDirectory || directory.mkdirs())
                 val part=java.io.File(directory,"receiver-update.part");temporary=part
                 val request=ReceiverUpdatePolicy.url(release.downloadUrl).openConnection() as HttpsURLConnection
-                connection=request;request.connectTimeout=10000;request.readTimeout=15000;request.instanceFollowRedirects=false
+                connection=request;request.connectTimeout=10000;request.readTimeout=15000;request.instanceFollowRedirects=true
                 request.sslSocketFactory=UploadTlsSocketFactory(SSLSocketFactory.getDefault() as SSLSocketFactory)
                 require(request.responseCode==200) {"APK download HTTP ${request.responseCode}"}
                 var lastProgress=0L

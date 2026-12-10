@@ -231,7 +231,8 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             { box -> ReceiverSettingsPage(this,::log,::choosePhone,::startUsb,::exportReport,::showReport,
                 { homeUi.view.visibility=View.GONE; quickActions.visibility=View.VISIBLE; controls.visibility=View.VISIBLE },
                 ::selfTest,::chooseAudioChannel,::testAudioChannel,::applySavedSettings,
-                { uploadReport() },{ uploadReport(true) },::editUploadDescription,::clearPendingUploads).render(box) })
+                { uploadReport() },{ uploadReport(true) },::editUploadDescription,::clearPendingUploads).render(box) },
+            { ReceiverUpdate(this,::log).check() })
         layout.addView(homeUi.view, FrameLayout.LayoutParams(-1,-1))
         setContentView(layout); showHome()
         LegacyWiredService.connectionEndedObserver=usbDetached
