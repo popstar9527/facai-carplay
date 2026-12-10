@@ -13,13 +13,18 @@ class LegacyAudioCrypto(private val key:ByteArray) {
     fun open(wire:ByteArray):ByteArray {
         require(wire.size in 36..4096)
         if(nativeLoaded) return openNative(key,wire) ?: throw java.io.IOException("Audio authentication rejected")
-        val nonce=ByteArray(12);wire.copyInto(nonce,4,wire.size-8,wire.size)
-        cipher.init(false,AEADParameters(keyParameter,128,nonce,wire.copyOfRange(4,12)))
-        val result=ByteArray(wire.size-24);wire.copyInto(result,0,0,12)
-        val processed=cipher.processBytes(wire,12,wire.size-20,result,12)
-        val finished=cipher.doFinal(result,12+processed)
-        check(processed+finished==result.size-12)
-        return result
+        // BC fallback: map authentication failures to the same IOException contract as the native path.
+        try {
+            val nonce=ByteArray(12);wire.copyInto(nonce,4,wire.size-8,wire.size)
+            cipher.init(false,AEADParameters(keyParameter,128,nonce,wire.copyOfRange(4,12)))
+            val result=ByteArray(wire.size-24);wire.copyInto(result,0,0,12)
+            val processed=cipher.processBytes(wire,12,wire.size-20,result,12)
+            val finished=cipher.doFinal(result,12+processed)
+            check(processed+finished==result.size-12)
+            return result
+        } catch (e: org.bouncycastle.crypto.InvalidCipherTextException) {
+            throw java.io.IOException("Audio authentication rejected", e)
+        }
     }
     companion object {
         private val nativeLoaded:Boolean=try {System.loadLibrary("diplay_usb");true} catch(_:LinkageError) {false}

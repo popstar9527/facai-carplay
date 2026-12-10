@@ -1,0 +1,70 @@
+#!/bin/sh
+# Build (optional), tag, publish a GitHub Release and print download links.
+#
+# Usage:
+#   sh scripts/release.sh [version]
+#   version defaults to android:versionName in AndroidManifest.xml.
+#
+# Outputs (under adaptation/output/):
+#   发财的CarPlay-Android43-<version>.apk
+#   facai-carplay-source-<version>.tar.gz   (git archive, tracked files only)
+#
+# Prerequisites: gh authenticated (repo scope), git working tree clean.
+# Overrides: JAVA_HOME, DIPLAY_WORKSPACE, GH_REPO, RELEASE_VERSION,
+#            SKIP_BUILD=1 to reuse the existing APK.
+set -eu
+
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+workspace=${DIPLAY_WORKSPACE:-$(CDPATH= cd -- "$repo_root/.." && pwd)}
+manifest="$repo_root/adaptation/receiver/AndroidManifest.xml"
+repo=${GH_REPO:-popstar9527/facai-carplay}
+
+version=${RELEASE_VERSION:-$(grep -oE 'android:versionName="[^"]+"' "$manifest" | sed -E 's/.*"([^"]+)".*/\1/')}
+tag="v$version"
+apk_dir="$repo_root/adaptation/output"
+apk_src="$apk_dir/DiPlay-Android43-Wireless-Experimental.apk"
+apk_name="发财的CarPlay-Android43-$version.apk"
+src_name="facai-carplay-source-$version.tar.gz"
+
+# 1) Build unless skipped.
+if [ "${SKIP_BUILD:-0}" != "1" ]; then
+  echo "==> Building legacy APK..."
+  JAVA_HOME=${JAVA_HOME:-"$workspace/tools/jdk-11"} DIPLAY_WORKSPACE="$workspace" \
+    sh "$repo_root/scripts/build-legacy.sh"
+fi
+
+[ -f "$apk_src" ] || { echo "APK not found: $apk_src" >&2; exit 1; }
+
+# 2) Verify the APK: v1 signature, package, minSdk.
+echo "==> Verifying APK..."
+"$workspace/tools/android-sdk/build-tools/android-14/apksigner" verify --verbose --min-sdk-version 18 "$apk_src"
+
+# 3) Source archive (tracked files only; identity/keystore/prebuilt are gitignored).
+echo "==> Packing source archive..."
+git -C "$repo_root" archive --format=tar.gz --prefix="facai-carplay/" -o "$apk_dir/$src_name" HEAD
+
+# 4) Tag and publish the release.
+if ! git -C "$repo_root" rev-parse "$tag" >/dev/null 2>&1; then
+  git -C "$repo_root" tag "$tag"
+  git -C "$repo_root" push origin "$tag"
+else
+  echo "tag $tag already exists; reusing it"
+fi
+
+notes="发财的 CarPlay $version — Android 4.3/4.4 (API 18), armeabi-v7a.
+
+- Wireless-first; choose iPhone, manual disconnect / reconnect.
+- Three-finger down-fling opens settings; auto-reconnect with exponential backoff.
+- Boot reconnects to the last paired iPhone; steering-wheel voice key kept.
+- Install on the car head unit, not the iPhone."
+
+echo "==> Creating release $tag on $repo ..."
+gh release create "$tag" "$apk_src#$apk_name" "$apk_dir/$src_name#$src_name" \
+  --repo "$repo" --title "发财的 CarPlay $version (Android 4.3)" --notes "$notes"
+
+# 5) Print release page and asset download links.
+echo
+gh release view "$tag" --repo "$repo" --json url \
+  --jq '"Release: " + .url'
+gh release view "$tag" --repo "$repo" --json assets \
+  --jq '.assets[] | "Download: " + .name + "  " + .url'
