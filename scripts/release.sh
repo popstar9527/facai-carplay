@@ -64,7 +64,14 @@ echo "==> Creating release $tag on $repo ..."
 gh release create "$tag" "$apk_pkg" "$apk_dir/$src_name" \
   --repo "$repo" --title "发财的 CarPlay $version (Android 4.3)" --notes "$notes"
 
-# 5) Print release page and asset download links.
+# 5) Archive the final APK into one local folder (same place every release).
+archive_dir="$workspace/delivery/apk"
+mkdir -p "$archive_dir"
+cp "$apk_pkg" "$archive_dir/$apk_name"
+( cd "$archive_dir" && sha256sum "$apk_name" > SHA256SUMS.txt )
+echo "Archived APK: $archive_dir/$apk_name"
+
+# 6) Print release page and asset download links.
 echo
 gh release view "$tag" --repo "$repo" --json url \
   --jq '"Release: " + .url'
