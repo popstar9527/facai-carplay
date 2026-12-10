@@ -67,6 +67,22 @@ sh scripts/build-legacy.sh
 
 路径可用环境变量覆盖：`JAVA_HOME`、`DIPLAY_PLATFORM_JAR`、`DIPLAY_BUILD_TOOLS_DIR`、`DIPLAY_KOTLIN_DIR`、`DIPLAY_DEPS_DIR`、`DIPLAY_AUTH_ASSETS_DIR`、`DIPLAY_WORKSPACE`。
 
+### 主机侧测试（不依赖车机 / iPhone）
+```sh
+sh scripts/test-host.sh
+```
+- 在构建机上跑 JVM 单测：连接策略、音频路由、配对/TLS、传输、加密、时间线、诊断、视频状态、更新逻辑。
+- 分三组 JVM 启动：默认栈、IPv4 栈（`preferIPv4Stack=true`）、IPv6 栈（`preferIPv4Stack=false`）。
+- 音频 native 后端断言（`LegacyAudioCryptoTest`）在主机上跳过：需加载 ARM `.so`，只能在真机验证。
+
+### 发布 Release（出下载链接）
+```sh
+sh scripts/release.sh [version]   # version 默认取 AndroidManifest 的 versionName
+```
+- 校验 APK v1 签名 → 打 `git archive` 源码包 → 打 `v<version>` tag → `gh release create` 上传 APK 与源码包，并打印 Release 页与下载链接。
+- 跳过重复构建：`SKIP_BUILD=1 sh scripts/release.sh`。
+- 仓库：`popstar9527/facai-carplay`；资产名 ASCII 安全。
+
 ### native 二进制与身份资产（不入 git）
 - 本 fork 复用官方实验包内已审计的 `libdiplay_usb.so`（ARM EABI5，两个 JNI 导出符号），免 Zig 0.13 交叉编译；放置到 `prebuilt/armeabi-v7a/`。
 - 运行时身份 `identity.pk8` / `certificate.p7b` 从官方公开 APK 提取，放到 `auth/offline-mfi/`；它们是实验性 accessory identity，**不是 Apple MFi 证书**。
