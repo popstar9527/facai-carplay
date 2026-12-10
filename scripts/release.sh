@@ -23,7 +23,8 @@ version=${RELEASE_VERSION:-$(grep -oE 'android:versionName="[^"]+"' "$manifest" 
 tag="v$version"
 apk_dir="$repo_root/adaptation/output"
 apk_src="$apk_dir/DiPlay-Android43-Wireless-Experimental.apk"
-apk_name="发财的CarPlay-Android43-$version.apk"
+apk_name="facai-carplay-$version-android43.apk"
+apk_pkg="$apk_dir/$apk_name"
 src_name="facai-carplay-source-$version.tar.gz"
 
 # 1) Build unless skipped.
@@ -39,8 +40,9 @@ fi
 echo "==> Verifying APK..."
 "$workspace/tools/android-sdk/build-tools/android-14/apksigner" verify --verbose --min-sdk-version 18 "$apk_src"
 
-# 3) Source archive (tracked files only; identity/keystore/prebuilt are gitignored).
+# 3) Stage the APK under an ASCII-safe asset name and pack the source archive.
 echo "==> Packing source archive..."
+cp "$apk_src" "$apk_pkg"
 git -C "$repo_root" archive --format=tar.gz --prefix="facai-carplay/" -o "$apk_dir/$src_name" HEAD
 
 # 4) Tag and publish the release.
@@ -59,7 +61,7 @@ notes="发财的 CarPlay $version — Android 4.3/4.4 (API 18), armeabi-v7a.
 - Install on the car head unit, not the iPhone."
 
 echo "==> Creating release $tag on $repo ..."
-gh release create "$tag" "$apk_src#$apk_name" "$apk_dir/$src_name#$src_name" \
+gh release create "$tag" "$apk_pkg" "$apk_dir/$src_name" \
   --repo "$repo" --title "发财的 CarPlay $version (Android 4.3)" --notes "$notes"
 
 # 5) Print release page and asset download links.
