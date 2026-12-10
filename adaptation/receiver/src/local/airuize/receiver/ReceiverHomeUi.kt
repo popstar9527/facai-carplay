@@ -13,8 +13,7 @@ import android.widget.*
 class ReceiverHomeUi(private val activity: Activity, private val text: (String,String,String)->String,
     private val wireless:()->Unit, private val usb:()->Unit, private val choose:()->Unit,
     private val disconnect:()->Unit, private val reconnect:()->Unit, private val projection:()->Unit,
-    private val settings:()->Unit, private val diagnostics:()->Unit, private val headUnit:()->Unit,
-    private val settingsPage:(LinearLayout)->Unit, private val update:()->Unit) {
+    private val settings:()->Unit, private val diagnostics:()->Unit, private val headUnit:()->Unit,private val settingsPage:(LinearLayout)->Unit) {
     val view=ScrollView(activity).apply { setBackgroundColor(Color.rgb(12,17,27)); isFillViewport=true }
     val status=TextView(activity).apply { setTextColor(Color.rgb(168,182,202)); textSize=17f }
     var page="home"; private set
@@ -69,7 +68,6 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
             button(right,text("使用 USB 连接","Connect with USB","اتصال USB"),action=usb)
             right.addView(label(text("将 iPhone 插入车机 USB 数据接口；插线后会自动枚举连接。","Plug your iPhone into a USB data port; it is discovered automatically.","قم بتوصيل iPhone عبر USB"),14f))
             button(right,text("设置","Settings","الإعدادات")) { render("settings") }
-            button(right,text("检查更新 / 热更新","Check update / OTA","تحديث")) { update() }
             right.addView(label("发财的 CarPlay · 0.2.36 · Android 4.3",12f))
             if(activity.resources.configuration.screenWidthDp>=850) {
                 fun columns(left:View,rightView:View)=LinearLayout(activity).apply {
