@@ -17,18 +17,47 @@ class SteeringVoiceService : Service() {
             if (code != 1) return super.onTransact(code, data, reply, flags)
             data.enforceInterface(CALLBACK)
             val raw = data.readInt()
+            val mcuKey = "mcu:${raw and 255}"
             if (SystemClock.elapsedRealtime() < VoiceKeyJournal.captureUntil)
                 VoiceKeyJournal.add("MCU按键检测：原始值=$raw；语音键=${VoiceKeyPolicy.isMcuVoice(raw)}")
-            val action = VoiceKeyPolicy.mcuAction(raw)
-            if (action != null) {
+
+            // 学习模式：捕获本次 MCU 键并绑定到待学习动作
+            if (SystemClock.elapsedRealtime() < KeyMapPolicy.learningUntil) {
+                val learn = KeyMapPolicy.learningAction
+                if (learn != null) {
+                    KeyMapPolicy.bind(this@SteeringVoiceService, learn, mcuKey)
+                    VoiceKeyJournal.add("按键学习：${KeyAction.title(learn)} 绑定 $mcuKey")
+                    KeyMapPolicy.stopLearn()
+                    reply?.writeNoException()
+                    return true
+                }
+            }
+
+            var mapped = KeyMapPolicy.resolve(this@SteeringVoiceService, mcuKey)
+            if (mapped == KeyAction.NONE) {
+                mapped = when (VoiceKeyPolicy.mcuAction(raw)) {
+                    VoiceKeyPolicy.Action.SIRI -> KeyAction.SIRI
+                    VoiceKeyPolicy.Action.OPEN -> KeyAction.OPEN_HOME
+                    null -> KeyAction.NONE
+                }
+            }
+            if (mapped != KeyAction.NONE) {
                 synchronized(lock) {
-                    if (!stopped && getSharedPreferences("receiver-ui", MODE_PRIVATE).getBoolean("steeringVoice", true)
-                        && VoiceKeyJournal.gate.accept(SystemClock.elapsedRealtime(), action)) {
-                        VoiceKeyJournal.add("方向盘语音键：MCU=${raw and 255}；动作=$action；会话未连接=打开首页，已连接=点击Siri；不依赖长按时长")
-                        try {
-                            startActivity(Intent(this@SteeringVoiceService, ReceiverActivity::class.java)
-                                .setAction(if(action==VoiceKeyPolicy.Action.SIRI) SIRI_ACTION else VOICE_ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-                        } catch (error: Exception) { VoiceKeyJournal.add("语音键打开失败：${error.javaClass.simpleName}") }
+                    if (!stopped && getSharedPreferences("receiver-ui", MODE_PRIVATE).getBoolean("steeringVoice", true)) {
+                        val gateAction = when (mapped) {
+                            KeyAction.SIRI -> VoiceKeyPolicy.Action.SIRI
+                            KeyAction.OPEN_HOME -> VoiceKeyPolicy.Action.OPEN
+                            else -> null
+                        }
+                        if (gateAction == null || VoiceKeyJournal.gate.accept(SystemClock.elapsedRealtime(), gateAction)) {
+                            VoiceKeyJournal.add("方控键：MCU=${raw and 255}；动作=$mapped；会话未连接=打开首页，已连接=执行对应命令")
+                            try {
+                                startActivity(Intent(this@SteeringVoiceService, ReceiverActivity::class.java)
+                                    .setAction(if(mapped==KeyAction.SIRI) SIRI_ACTION else VOICE_ACTION)
+                                    .putExtra("action", mapped.name)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                            } catch (error: Exception) { VoiceKeyJournal.add("方控键启动失败：${error.javaClass.simpleName}") }
+                        }
                     }
                 }
             }

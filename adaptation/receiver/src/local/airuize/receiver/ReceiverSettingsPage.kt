@@ -111,6 +111,9 @@ class ReceiverSettingsPage(private val activity:Activity,private val log:(String
             toggle(box,"vehicleGps",tr("向 iPhone 提供车机 GPS","Report Android location to iPhone"),s.gps)
             toggle(box,"microphonePcm",tr("启用车机麦克风上行","Enable head-unit microphone uplink"),s.microphone)
             toggle(box,"steeringVoice",tr("方向盘语音键监听","Steering voice key listener"),p.getBoolean("steeringVoice",true))
+            text(box,tr("方向盘按键学习：点按动作后 10 秒内按下对应物理键即可绑定；未学习时语音键保持默认行为。","Steering key learning: tap an action then press the physical key within 10s. Voice keys keep the default when unbound."))
+            learnActions.forEach { learnRow(box, it) }
+            button(box,tr("恢复默认按键映射","Reset key mapping")) { KeyMapPolicy.resetAll(activity); log("已恢复默认方向盘按键映射") }
             text(box,tr("GPS、麦克风和厂商按键需设备支持；可在诊断中检查。","Location, microphone and OEM keys require device support; verify them in Diagnostics."))
         }
         section(parent,tr("语言","Language")) { box -> button(box,tr("选择界面语言","Choose interface language")) { ReceiverSettingsUi(activity,log).edit(4) } }
@@ -122,7 +125,8 @@ class ReceiverSettingsPage(private val activity:Activity,private val log:(String
             button(box,tr("检查更新","Check updates")) { ReceiverUpdate(activity,log).check() }
             button(box,tr("更新服务地址","Update service address")) { ReceiverUpdate(activity,log).configure() }
             text(box,tr("手动检查；不会自动下载或安装。","Manual checks; no automatic download or installation."))
-            text(box,"DiPlay adaptation 0.2.36 · Android ${android.os.Build.VERSION.RELEASE}")
+            val appVersion = try { activity.packageManager.getPackageInfo(activity.packageName, 0).versionName } catch (_: Exception) { "?" }
+            text(box,"DiPlay adaptation $appVersion · Android ${android.os.Build.VERSION.RELEASE}")
             text(box,tr("协议基于原 DiPlay。比亚迪仪表、Android 11 地图嵌入和原版 Home 示例尚不适用于此适配版。","Protocol based on DiPlay. BYD cluster functions, Android11 map embedding and the upstream Home sample are not implemented in this adaptation."))
         }
         button(parent,tr("应用设置并重新连接","Apply settings and reconnect"),apply)
@@ -131,6 +135,38 @@ class ReceiverSettingsPage(private val activity:Activity,private val log:(String
         try { activity.startActivity(android.content.Intent(action).apply { if(details) data=android.net.Uri.parse("package:"+activity.packageName) }) }
         catch(error:Exception) { Toast.makeText(activity,tr("车机未提供该设置入口","This settings entry is unavailable"),Toast.LENGTH_SHORT).show() }
     }
+    private val learnActions = listOf(
+        KeyAction.OPEN_HOME, KeyAction.SIRI,
+        KeyAction.MEDIA_PREV, KeyAction.MEDIA_NEXT, KeyAction.MEDIA_PLAY_PAUSE,
+        KeyAction.VOLUME_UP, KeyAction.VOLUME_DOWN,
+    )
+
+    private fun describeKey(key: String): String = when {
+        key.startsWith("mcu:") -> "MCU ${key.removePrefix("mcu:")}"
+        key.startsWith("win:") -> tr("按键","Key")+" ${key.removePrefix("win:")}"
+        else -> tr("未绑定","Unbound")
+    }
+
+    private fun learnRow(box: LinearLayout, action: KeyAction) {
+        val key = KeyMapPolicy.boundKey(activity, action)
+        button(box, tr(KeyAction.title(action), KeyAction.title(action))+": "+describeKey(key)) {
+            val options = arrayOf(
+                tr("开始学习（10 秒内按键）","Learn (press key within 10s)"),
+                tr("清除绑定","Clear binding"), tr("取消","Cancel"))
+            AlertDialog.Builder(activity).setTitle(tr(KeyAction.title(action), KeyAction.title(action))+" · "+describeKey(key))
+                .setItems(options) { _, i -> when (i) {
+                    0 -> {
+                        KeyMapPolicy.startLearn(action, 10000)
+                        Toast.makeText(activity, tr("请在 10 秒内按下要绑定的按键","Press the key to bind within 10 seconds"), Toast.LENGTH_LONG).show()
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            if (KeyMapPolicy.learningAction == action) KeyMapPolicy.stopLearn()
+                        }, 10000)
+                    }
+                    1 -> { KeyMapPolicy.clear(activity, action); log("按键解绑：${KeyAction.title(action)}") }
+                } }.show()
+        }
+    }
+
     private fun reportFolder() {
         val input=EditText(activity).apply { inputType=InputType.TYPE_CLASS_TEXT; setText(p.getString("reportDirectory","DiPlayLegacy")) }
         AlertDialog.Builder(activity).setTitle(tr("存储根目录下的文件夹名称","Folder below shared-storage root")).setView(input).setPositiveButton(tr("保存","Save")) { _,_ ->

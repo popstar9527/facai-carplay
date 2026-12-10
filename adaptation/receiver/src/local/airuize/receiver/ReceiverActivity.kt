@@ -320,6 +320,43 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         if (!queued) log("Siri#$number 控制通道已关闭")
     }
 
+    // HID Consumer Control 报告序号（对照 AirPlayHid.mediaDescriptor 顺序）
+    private val mediaIndexPlayPause = 0
+    private val mediaIndexNext = 4
+    private val mediaIndexPrev = 5
+
+    private fun activeCarPlaySession(): AirPlaySession? =
+        controller?.activeSession ?: LegacyWiredService.instance?.activeSession
+
+    private fun sendMediaCommand(index: Int, label: String) {
+        val session = activeCarPlaySession()
+        if (session == null) { log("媒体键[$label]：没有激活的 CarPlay 会话"); return }
+        val ok = session.sendMedia(index)
+        log("媒体键[$label]：HID 命令${if (ok) "已发送" else "发送失败"}（是否执行以手机为准）")
+    }
+
+    private fun adjustMusicVolume(up: Boolean) {
+        try {
+            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+                if (up) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, 0)
+            log("方控音量：${if (up) "加" else "减"}（音乐流）")
+        } catch (error: Exception) { log("音量调节失败：${error.javaClass.simpleName}") }
+    }
+
+    private fun dispatchAction(action: KeyAction, source: String) {
+        when (action) {
+            KeyAction.NONE -> {}
+            KeyAction.OPEN_HOME -> { showProjection(); log("方控动作：打开首页（$source）") }
+            KeyAction.SIRI -> requestSiri("方控按键($source)")
+            KeyAction.MEDIA_PREV -> sendMediaCommand(mediaIndexPrev, "上一首")
+            KeyAction.MEDIA_NEXT -> sendMediaCommand(mediaIndexNext, "下一首")
+            KeyAction.MEDIA_PLAY_PAUSE -> sendMediaCommand(mediaIndexPlayPause, "播放/暂停")
+            KeyAction.VOLUME_UP -> adjustMusicVolume(true)
+            KeyAction.VOLUME_DOWN -> adjustMusicVolume(false)
+        }
+    }
+
     private var windowLongSent=false
     private fun handleVoiceKey(action:VoiceKeyPolicy.Action) {
         VoiceKeyJournal.drain().forEach(::log)
@@ -335,17 +372,43 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         super.onNewIntent(intent); setIntent(intent)
         when(intent.action) {
             android.content.Intent.ACTION_MAIN -> if(controller?.activeSession!=null || LegacyWiredService.instance?.activeSession!=null) { showProjection() }
-            SteeringVoiceService.VOICE_ACTION -> handleVoiceKey(VoiceKeyPolicy.Action.OPEN)
-            SteeringVoiceService.SIRI_ACTION -> handleVoiceKey(VoiceKeyPolicy.Action.SIRI)
+            SteeringVoiceService.VOICE_ACTION, SteeringVoiceService.SIRI_ACTION -> {
+                val mapped = intent.getStringExtra("action")?.let { runCatching { KeyAction.valueOf(it) }.getOrNull() }
+                if (mapped != null && mapped != KeyAction.NONE) dispatchAction(mapped, "mcu")
+                else handleVoiceKey(if(intent.action==SteeringVoiceService.SIRI_ACTION) VoiceKeyPolicy.Action.SIRI else VoiceKeyPolicy.Action.OPEN)
+            }
         }
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
         if(android.os.SystemClock.elapsedRealtime()<VoiceKeyJournal.captureUntil)
-            log("Window key code=${event.keyCode} action=${event.action} repeat=${event.repeatCount} heldMs=${(event.eventTime-event.downTime).coerceAtLeast(0)}")
-        if(!VoiceKeyPolicy.isWindowVoice(event.keyCode)) return super.dispatchKeyEvent(event)
+            log("Window key code=$code action=${event.action} repeat=${event.repeatCount} heldMs=${(event.eventTime-event.downTime).coerceAtLeast(0)}")
+
+        // 学习模式：捕获首次按下的窗口键并绑定到待学习动作
+        if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0
+            && android.os.SystemClock.elapsedRealtime()<KeyMapPolicy.learningUntil) {
+            val action = KeyMapPolicy.learningAction
+            if(action != null) {
+                val key = "win:$code"
+                KeyMapPolicy.bind(this, action, key)
+                VoiceKeyJournal.add("按键学习：${KeyAction.title(action)} 绑定 $key")
+                log("按键学习：${KeyAction.title(action)} 已绑定 $key")
+                KeyMapPolicy.stopLearn()
+                return true
+            }
+        }
+
+        // 自定义映射优先分发（媒体/音量/首页/Siri）
+        val mapped = KeyMapPolicy.resolve(this, "win:$code")
+        if(mapped != KeyAction.NONE) {
+            if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0) dispatchAction(mapped, "win:$code")
+            return true
+        }
+
+        if(!VoiceKeyPolicy.isWindowVoice(code)) return super.dispatchKeyEvent(event)
         val held=(event.eventTime-event.downTime).coerceAtLeast(0)
         val threshold=ViewConfiguration.getLongPressTimeout().toLong()
-        val action=VoiceKeyPolicy.windowAction(event.keyCode,held,threshold)!!
+        val action=VoiceKeyPolicy.windowAction(code,held,threshold)!!
         if(event.action==KeyEvent.ACTION_DOWN) {
             if(event.repeatCount==0) windowLongSent=false
             if(!windowLongSent && (event.isLongPress || action==VoiceKeyPolicy.Action.SIRI)) {
