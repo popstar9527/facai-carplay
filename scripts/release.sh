@@ -6,8 +6,8 @@
 #   version defaults to android:versionName in AndroidManifest.xml.
 #
 # Outputs (under adaptation/output/):
-#   发财的CarPlay-Android43-<version>.apk
-#   facai-carplay-source-<version>.tar.gz   (git archive, tracked files only)
+#   carplay-mini-Android43-<version>.apk
+#   carplay-mini-source-<version>.tar.gz   (git archive, tracked files only)
 #
 # Prerequisites: gh authenticated (repo scope), git working tree clean.
 # Overrides: JAVA_HOME, DIPLAY_WORKSPACE, GH_REPO, RELEASE_VERSION,
@@ -23,9 +23,9 @@ version=${RELEASE_VERSION:-$(grep -oE 'android:versionName="[^"]+"' "$manifest" 
 tag="v$version"
 apk_dir="$repo_root/adaptation/output"
 apk_src="$apk_dir/DiPlay-Android43-Wireless-Experimental.apk"
-apk_name="facai-carplay-$version-android43.apk"
+apk_name="carplay-mini-$version-android43.apk"
 apk_pkg="$apk_dir/$apk_name"
-src_name="facai-carplay-source-$version.tar.gz"
+src_name="carplay-mini-source-$version.tar.gz"
 
 # 1) Build unless skipped.
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
@@ -43,7 +43,7 @@ echo "==> Verifying APK..."
 # 3) Stage the APK under an ASCII-safe asset name and pack the source archive.
 echo "==> Packing source archive..."
 cp "$apk_src" "$apk_pkg"
-git -C "$repo_root" archive --format=tar.gz --prefix="facai-carplay/" -o "$apk_dir/$src_name" HEAD
+git -C "$repo_root" archive --format=tar.gz --prefix="carplay-mini/" -o "$apk_dir/$src_name" HEAD
 
 # 4) Tag and publish the release.
 if ! git -C "$repo_root" rev-parse "$tag" >/dev/null 2>&1; then
@@ -53,7 +53,7 @@ else
   echo "tag $tag already exists; reusing it"
 fi
 
-notes="发财的 CarPlay $version — Android 4.3/4.4 (API 18), armeabi-v7a.
+notes="CarPlay mini $version — Android 4.3/4.4 (API 18), armeabi-v7a.
 
 - Wireless-first; choose iPhone, manual disconnect / reconnect.
 - Three-finger down-fling opens settings; auto-reconnect with exponential backoff.
@@ -62,7 +62,7 @@ notes="发财的 CarPlay $version — Android 4.3/4.4 (API 18), armeabi-v7a.
 
 echo "==> Creating release $tag on $repo ..."
 gh release create "$tag" "$apk_pkg" "$apk_dir/$src_name" \
-  --repo "$repo" --title "发财的 CarPlay $version (Android 4.3)" --notes "$notes"
+  --repo "$repo" --title "CarPlay mini $version (Android 4.3)" --notes "$notes"
 
 # 5) Archive the final APK into one local folder (same place every release).
 archive_dir="$workspace/delivery/apk"

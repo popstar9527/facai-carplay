@@ -23,7 +23,7 @@
 ### 界面与手势
 - 首页保留：连接 iPhone（无线）、选择 iPhone、手动重连、断开连接、USB 连接、设置。
 - **三指下滑**进入设置页（不影响投屏单/双指触摸）。
-- 应用名「发财的 CarPlay」；前台通知标题同步。
+- 应用名「CarPlay mini」；前台通知标题同步。
 
 ### 方向盘按键（方控）
 - 保留 MCU 语音键回调监听与窗口物理键长短按映射：短按首页，长按 Siri；设置页保留方向盘语音键开关。
@@ -81,7 +81,7 @@ sh scripts/release.sh [version]   # version 默认取 AndroidManifest 的 versio
 ```
 - 校验 APK v1 签名 → 打 `git archive` 源码包 → 打 `v<version>` tag → `gh release create` 上传 APK 与源码包，并打印 Release 页与下载链接。
 - 跳过重复构建：`SKIP_BUILD=1 sh scripts/release.sh`。
-- 仓库：`popstar9527/facai-carplay`；资产名 ASCII 安全。
+- 仓库：`popstar9527/facai-carplay`；产物文件名为 `carplay-mini-` 前缀（ASCII 安全）。
 
 ### native 二进制与身份资产（不入 git）
 - 本 fork 复用官方实验包内已审计的 `libdiplay_usb.so`（ARM EABI5，两个 JNI 导出符号），免 Zig 0.13 交叉编译；放置到 `prebuilt/armeabi-v7a/`。
