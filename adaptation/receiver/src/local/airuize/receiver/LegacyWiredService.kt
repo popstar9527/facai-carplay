@@ -218,7 +218,7 @@ class LegacyWiredService : VpnService() {
             val mfi=LocalMfiAuthenticationClient.load(authDir)
             val deviceId=hostMac.joinToString(":") { "%02X".format(it.toInt() and 255) }
             val config=AirPlayConfig("DiPlay Legacy",deviceId,android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.address ?: deviceId,"950.7.1",display,
-                rightHandDrive=settings.rightHandDrive, hevc=settings.hevc&&CodecCapabilities.hevc(), opus=settings.opus&&CodecCapabilities.opus(),microphone=settings.microphone,icons=LegacyOem.icons(),oemLabel="DiPlay",manufacturer="DiPlay Legacy",model="iMX6-Android43")
+                rightHandDrive=settings.rightHandDrive, hevc=settings.effectiveHevc()&&CodecCapabilities.hevc(), opus=settings.opus&&CodecCapabilities.opus(),microphone=settings.microphone,icons=LegacyOem.icons(),oemLabel="DiPlay",manufacturer="DiPlay Legacy",model="iMX6-Android43")
             val bindAddress=LegacyBindAddress.wired(literal,{ !running.get() || id!=generation.get() },::log)
             val sink=own(LegacyMediaSink(::log,{ if(nextFrame.compareAndSet(true,false)) { log("USB first video frame rendered"); LegacySessionService.instance?.frameObserver?.invoke() } },display.widthPixels,display.heightPixels,settings,this,bindAddress)); media=sink; sink.setSurface(surface)
             val engine=CarPlayMediaEngine(sink,microphoneEnabled=settings.microphone)

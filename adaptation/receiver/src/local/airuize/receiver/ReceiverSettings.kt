@@ -18,13 +18,20 @@ data class ReceiverSettings(
     val insetTop: Int = -1, val insetBottom: Int = -1, val insetLeft: Int = -1, val insetRight: Int = -1,
     val drawOutside: Boolean = true, val rightHandDrive: Boolean = false,
     val fullScreen:Boolean=true,val mediaChannel:Int=0,val navigationChannel:Int=0,
+    val robustMode: Boolean = false,
 ) {
+    /** Conservative link-friendly profile: lower resolution, lower frame rate, larger audio buffer, no HEVC. */
+    fun effectiveWidth() = if (robustMode) 800 else width
+    fun effectiveHeight() = if (robustMode) 480 else height
+    fun effectiveFps() = if (robustMode) 20 else fps
+    fun effectiveBufferMillis() = if (robustMode) 400 else bufferMillis
+    fun effectiveHevc() = hevc && !robustMode
     fun display(): AirPlayDisplayConfig {
-        val pixels = CarPlayDisplayScale.apply(AirPlayDisplayConfig(width, height), scale)
-        val mm = AirPlayDisplaySettings.resolvePhysicalSizeMm(pixels.widthPixels, pixels.heightPixels, width, height,
+        val pixels = CarPlayDisplayScale.apply(AirPlayDisplayConfig(effectiveWidth(), effectiveHeight()), scale)
+        val mm = AirPlayDisplaySettings.resolvePhysicalSizeMm(pixels.widthPixels, pixels.heightPixels, effectiveWidth(), effectiveHeight(),
             physicalMm, if (physicalHeight) AirPlayPhysicalSizeBasis.HEIGHT else AirPlayPhysicalSizeBasis.WIDTH)
         val edge = inset.coerceIn(0, minOf(pixels.widthPixels, pixels.heightPixels) / 4)
-        return pixels.copy(fps = fps, widthPhysicalMm = mm.widthMm, heightPhysicalMm = mm.heightMm,
+        return pixels.copy(fps = effectiveFps(), widthPhysicalMm = mm.widthMm, heightPhysicalMm = mm.heightMm,
             safeArea = AirPlayInsets((if(insetTop<0) edge else insetTop.coerceIn(0,pixels.heightPixels/4)),
                 (if(insetBottom<0) edge else insetBottom.coerceIn(0,pixels.heightPixels/4)),
                 (if(insetLeft<0) edge else insetLeft.coerceIn(0,pixels.widthPixels/4)),
@@ -47,7 +54,8 @@ data class ReceiverSettings(
                 p.getBoolean("microphonePcm", true), p.getBoolean("vehicleGps", true),
                 p.getInt("insetTop",-1),p.getInt("insetBottom",-1),p.getInt("insetLeft",-1),p.getInt("insetRight",-1),
                 p.getBoolean("drawOutside",true),p.getBoolean("rightHandDrive",false),
-                p.getBoolean("fullScreen",true),AudioOverridePolicy.sanitize(p.getInt("mediaChannel",0)),AudioOverridePolicy.sanitize(p.getInt("navigationChannel",0)))
+                p.getBoolean("fullScreen",true),AudioOverridePolicy.sanitize(p.getInt("mediaChannel",0)),AudioOverridePolicy.sanitize(p.getInt("navigationChannel",0)),
+                p.getBoolean("robustMode",false))
         }
     }
 }

@@ -58,6 +58,7 @@ notes="CarPlay mini $version — Android 4.3/4.4 (API 18), armeabi-v7a.
 - Wireless-first; choose iPhone, manual disconnect / reconnect.
 - Three-finger down-fling opens settings; auto-reconnect with exponential backoff.
 - Boot reconnects to the last paired iPhone; steering-wheel voice key kept.
+- Stability: reconnect circuit-breaker cooldown after repeated failures, hung-session self-healing, and a robust mode (800x480, 20 fps, 400ms buffer, HEVC off) for weak links.
 - Install on the car head unit, not the iPhone."
 
 echo "==> Creating release $tag on $repo ..."

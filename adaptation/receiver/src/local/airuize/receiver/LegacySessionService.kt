@@ -8,6 +8,7 @@ import android.os.Binder
 import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import java.util.concurrent.Executors
@@ -34,15 +35,35 @@ class LegacySessionService : Service() {
     @Volatile private var reconnectPending = false
     @Volatile private var desiredPhone: BluetoothDevice? = null
     @Volatile private var running = false
+    @Volatile private var cooldownUntil = 0L
     private val retry = Runnable { desiredPhone?.let { connect(it, false) } }
     private val health = object: Runnable { override fun run() {
         if(!running) return
+        val now=SystemClock.elapsedRealtime()
         val current=controller
-        current?.let { log(it.diagnosticSummary()); if(it.activeSession != null) attempt=0 }
-        if(current != null && current.activeSession == null && !reconnectPending && android.os.SystemClock.elapsedRealtime()-connectingAt>180000) failed("Initial connection deadline exceeded")
+        current?.let { log(it.diagnosticSummary())
+            if(it.activeSession != null) { attempt=0; cooldownUntil=0 }
+            else if (stalled(it, now)) {
+                log("会话长时间无视频帧，判定僵死，回收后重连")
+                failed("Session stalled: no rendered video frame")
+            }
+        }
+        if(current != null && current.activeSession == null && !reconnectPending && now-connectingAt>180000) failed("Initial connection deadline exceeded")
+        // 冷却结束后若仍处于需要连接的状态，补排一次重连，避免冷却期内彻底断连。
+        if(running && desiredPhone != null && controller == null && !reconnectPending && now >= cooldownUntil) {
+            log("冷却已结束，重新发起连接")
+            handler.postDelayed(retry, 1000)
+        }
         sink?.let { log(it.diagnosticSummary()) }
         handler.postDelayed(this,15000)
     } }
+    /** Active session but no rendered frame for STALL_MS, after an initial grace period, counts as a hung session. */
+    private fun stalled(current: LegacyWirelessController, now: Long): Boolean {
+        if(now - connectingAt < STALL_GRACE_MS) return false
+        val last = sink?.lastVideoRenderedAt() ?: 0L
+        if(last == 0L) return false
+        return now - last > STALL_MS
+    }
     fun report(): String = synchronized(history) { history.toString() }
     fun log(text: String) {
         synchronized(history) { history.append(android.os.SystemClock.elapsedRealtime()).append("ms ").append(text).append('\n'); if(history.length>90000) history.delete(0,history.length-72000) }
@@ -93,7 +114,7 @@ class LegacySessionService : Service() {
             microphoneEnabled=settings.microphone && packageManager.checkPermission(android.Manifest.permission.RECORD_AUDIO,packageName)==android.content.pm.PackageManager.PERMISSION_GRANTED
             nextFrame.set(true)
             sink=media; media.setSurface(surface); controller=next
-            log("Display ${display.widthPixels}x${display.heightPixels} fps=${display.fps} physical=${display.widthPhysicalMm}x${display.heightPhysicalMm} safeArea=${display.safeArea}; HEVC=${settings.hevc&&CodecCapabilities.hevc()} Opus=${settings.opus&&CodecCapabilities.opus()}")
+            log("Display ${display.widthPixels}x${display.heightPixels} fps=${display.fps} physical=${display.widthPhysicalMm}x${display.heightPhysicalMm} safeArea=${display.safeArea}; HEVC=${settings.effectiveHevc()&&CodecCapabilities.hevc()} Opus=${settings.opus&&CodecCapabilities.opus()}")
             next.start(phone,microphoneEnabled)
         }
         handler.removeCallbacks(health); handler.postDelayed(health,15000)
@@ -106,6 +127,16 @@ class LegacySessionService : Service() {
         worker.execute { controller?.close(); controller=null; sink?.close(); sink=null
             handler.post {
                 if(id==generation.get() && running && ReceiverSettings.read(this).reconnect) {
+                    val now=SystemClock.elapsedRealtime()
+                    if(now < cooldownUntil) {
+                        log("处于故障冷却期，跳过本次重连；剩余 ${(cooldownUntil-now)/1000}s")
+                        return@post
+                    }
+                    if(ReconnectPolicy.inCooldown(attempt)) {
+                        cooldownUntil=now+ReconnectPolicy.cooldownMillis()
+                        log("连续失败 ${attempt+1} 次，进入 ${ReconnectPolicy.cooldownMillis()/1000}s 故障冷却期，冷却后自动重试")
+                        return@post
+                    }
                     val delay=ReconnectPolicy.delay(attempt++)
                     log("Reconnect scheduled in ${delay/1000}s; attempt=$attempt")
                     handler.postDelayed(retry,delay)
@@ -125,6 +156,16 @@ class LegacySessionService : Service() {
         @Volatile var instance: LegacySessionService? = null
         const val CONNECT="local.airuize.receiver.CONNECT"
         const val STOP="local.airuize.receiver.STOP"
+        /** Session declared hung when no rendered frame for this long. */
+        private const val STALL_MS=30_000L
+        /** Grace after connection starts before stall detection can trigger. */
+        private const val STALL_GRACE_MS=30_000L
     }
 }
-object ReconnectPolicy { fun delay(attempt: Int): Long = minOf(60000L, 2000L shl attempt.coerceIn(0,5)) }
+object ReconnectPolicy {
+    private const val MAX_ATTEMPTS=6
+    private const val COOLDOWN_MS=300_000L
+    fun inCooldown(attempt: Int) = attempt >= MAX_ATTEMPTS
+    fun cooldownMillis() = COOLDOWN_MS
+    fun delay(attempt: Int): Long = minOf(60000L, 2000L shl attempt.coerceIn(0,5))
+}

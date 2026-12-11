@@ -74,6 +74,8 @@ class ReceiverSettingsPage(private val activity:Activity,private val log:(String
             button(box,tr("选择 iPhone","Choose iPhone"),phone)
         }
         section(parent,tr("显示与性能","Display and performance")) { box ->
+            toggle(box,"robustMode",tr("稳健连接模式（低分辨率/低帧率/更大缓冲，弱链路优先）","Robust mode (lower resolution, lower fps, larger buffer)"),s.robustMode)
+            text(box,tr("开启后自动采用 800×480、20 fps、400ms 缓冲并关闭 HEVC，优先保证不断连；下方手动参数仅在关闭本模式时生效。","When on, it forces 800×480, 20 fps, 400ms buffer and disables HEVC; manual options below apply only when it is off."))
             choice(box,"scale",tr("分辨率比例","Resolution scale"),listOf(10,8,6),listOf("100%","80%","60%"),s.scale)
             choice(box,"fps",tr("帧率","Frame rate"),listOf(30,60),listOf("30 fps","60 fps"),s.fps)
             choice(box,"bufferMillis",tr("音乐缓冲","Music buffer"),listOf(300,500,1000),listOf("300 ms","500 ms","1000 ms"),s.bufferMillis)

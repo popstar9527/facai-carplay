@@ -32,7 +32,8 @@ class LegacyMediaSink(private val log: (String) -> Unit, private val rendered: (
     private val audio = java.util.concurrent.ConcurrentHashMap<AudioStreamId, LegacyAudio>()
     private val microphones = HashMap<AudioStreamId, LegacyMicrophone>()
     private val worker = Thread({ videoLoop() }, "legacy-avc").apply { isDaemon = true; start() }
-    @Synchronized fun diagnosticSummary(): String = diagnostics.summary() + "；当前音频流=${audio.size}；当前麦克风流=${microphones.size}；Surface有效=${surfaceState.snapshot.target?.isValid == true}；视频编码=$videoCodec；视频配置就绪=${configuration.snapshot!=null}；配置字节=${configuration.snapshot?.size ?: 0}；目标=${videoWidth}x${videoHeight}；fps=${settings.fps}" +
+    fun lastVideoRenderedAt(): Long = diagnostics.lastVideoRenderedAt.get()
+    @Synchronized fun diagnosticSummary(): String = diagnostics.summary() + "；当前音频流=${audio.size}；当前麦克风流=${microphones.size}；Surface有效=${surfaceState.snapshot.target?.isValid == true}；视频编码=$videoCodec；视频配置就绪=${configuration.snapshot!=null}；配置字节=${configuration.snapshot?.size ?: 0}；目标=${videoWidth}x${videoHeight}；fps=${settings.effectiveFps()}" +
         audio.values.joinToString("\n", prefix = if (audio.isEmpty()) "" else "\n") { it.summary() }
     fun setSurface(value: Surface?, force:Boolean=false) {
         if(surfaceState.attach(value,force)) {
@@ -98,7 +99,7 @@ class LegacyMediaSink(private val log: (String) -> Unit, private val rendered: (
             val codec = decoder ?: return
             while (!closed.get()) {
                 val index = codec.dequeueOutputBuffer(info, 0)
-                if (index >= 0) { codec.releaseOutputBuffer(index, true); diagnostics.videoRendered.incrementAndGet(); rendered() }
+                if (index >= 0) { codec.releaseOutputBuffer(index, true); diagnostics.videoRendered.incrementAndGet(); diagnostics.markVideoRendered(); rendered() }
                 else if (index == MediaCodec.INFO_TRY_AGAIN_LATER) return
             }
         }
@@ -161,7 +162,7 @@ class LegacyMediaSink(private val log: (String) -> Unit, private val rendered: (
                     codec.queueInputBuffer(index, 0, 0, 0, 0); resync.set(true); continue
                 }
                 input.put(annexB)
-                codec.queueInputBuffer(index, 0, annexB.size, frameCount++ * (1_000_000L / settings.fps), 0)
+                codec.queueInputBuffer(index, 0, annexB.size, frameCount++ * (1_000_000L / settings.effectiveFps()), 0)
                 needsIdr = false; drain(); recoveryFailures=0
               } catch(error:InterruptedException) {
                 if(closed.get()) break
@@ -256,7 +257,7 @@ private class LegacyAudio(private val format: com.shilapi.xcertplay.airplay.Audi
             val channels = if (format.channels == 1) android.media.AudioFormat.CHANNEL_OUT_MONO else android.media.AudioFormat.CHANNEL_OUT_STEREO
             val minimum = AudioTrack.getMinBufferSize(format.sampleRate, channels, android.media.AudioFormat.ENCODING_PCM_16BIT)
             require(minimum > 0) { "Audio output unavailable" }
-            val plan = MediaAudioBuffer.plan(selection.channel == AudioChannel.MEDIA, format.sampleRate, format.channels, minimum, settings.bufferMillis)
+            val plan = MediaAudioBuffer.plan(selection.channel == AudioChannel.MEDIA, format.sampleRate, format.channels, minimum, settings.effectiveBufferMillis())
             var startBytes = MediaAudioBuffer.startBytesFor(plan.startBytes, plan.trackBufferBytes, 4096)
             var bufferedBytes = 0
             var lastWrite = 0L
@@ -298,7 +299,7 @@ private class LegacyAudio(private val format: com.shilapi.xcertplay.airplay.Audi
             },"legacy-audio-health").apply {isDaemon=true;start()}
             val capacity = runCatching { AudioTrack::class.java.getDeclaredMethod("getNativeFrameCount").apply { isAccessible=true }.invoke(output) as Int }.getOrNull()?.times(format.channels*2)
             if(capacity != null && capacity > 0) startBytes = MediaAudioBuffer.startBytesFor(plan.startBytes, capacity, minOf(4096, capacity/2).coerceAtLeast(2))
-            log("Audio buffer requested=${plan.trackBufferBytes} actual=${capacity ?: -1} start=$startBytes mediaMs=${settings.bufferMillis}")
+            log("Audio buffer requested=${plan.trackBufferBytes} actual=${capacity ?: -1} start=$startBytes mediaMs=${settings.effectiveBufferMillis()}")
             coordinator.acquire(output, selection.channel)
             log("音频选路：用途=${AudioDiagnostics.purpose(format.audioType)}；Android=${AudioDiagnostics.androidStreamName(actualStream)}($actualStream)；请求通道=$stream；输出声道数=${format.channels}；rate=${format.sampleRate}；state=${output.state}；playState=${output.playState}")
             if (format.codec != AudioCodecKind.LPCM) {
