@@ -1,6 +1,7 @@
 package local.airuize.receiver
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -18,6 +19,20 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
     val status=TextView(activity).apply { setTextColor(Color.rgb(168,182,202)); textSize=17f }
     var page="home"; private set
     private fun dp(n:Int)=(n*activity.resources.displayMetrics.density+0.5f).toInt()
+    private fun appVersion():String = try {
+        activity.packageManager.getPackageInfo(activity.packageName,0).versionName
+    } catch(_:Exception) { "?" }
+    private fun moreMenu() {
+        val items = arrayOf(
+            text("选择 iPhone","Choose iPhone","اختيار iPhone"),
+            text("手动重连","Reconnect","إعادة الاتصال"),
+            text("断开连接","Disconnect","قطع الاتصال"),
+            text("使用 USB 连接","Connect with USB","اتصال USB")
+        )
+        AlertDialog.Builder(activity).setItems(items) { _, i ->
+            when(i) { 0->choose(); 1->reconnect(); 2->disconnect(); 3->usb() }
+        }.show()
+    }
     private fun label(s:String,size:Float)=TextView(activity).apply { setText(s); textSize=size; setTextColor(Color.WHITE); setPadding(0,dp(8),0,dp(12)) }
     private fun rounded(color:Int)=GradientDrawable().apply { setColor(color); setCornerRadius(dp(20).toFloat()); setStroke(dp(1),Color.rgb(42,56,75)) }
     private fun button(box:LinearLayout,s:String,primary:Boolean=false,action:()->Unit) {
@@ -44,7 +59,7 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
         view.addView(box)
         val header=LinearLayout(activity).apply { setGravity(Gravity.CENTER_VERTICAL) }
         header.addView(logo(36))
-        header.addView(label("DiPlay",28f),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(label("CarPlay mini",28f),LinearLayout.LayoutParams(0,-2,1f))
         header.addView(Button(activity).apply { setText(if(page=="home") text("返回车机","Head unit","السيارة") else text("返回","Back","رجوع")); setOnClickListener { if(page=="home") headUnit() else render() } })
         box.addView(header)
         if(page=="settings") {
@@ -61,14 +76,10 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
             (status.parent as? LinearLayout)?.removeView(status); card.addView(status)
             button(card,text("连接 iPhone／返回 CarPlay","Connect iPhone / return to CarPlay","اتصال iPhone"),true,wireless)
             card.addView(label(text("保持车机热点可用，点击连接手机开始无线连接。","Keep the head-unit hotspot available. Tap Connect iPhone to start wireless CarPlay.","الاتصال التلقائي للهاتف المحفوظ"),14f))
-            button(card,text("选择 iPhone","Choose iPhone","اختيار iPhone"),action=choose)
-            button(card,text("手动重连","Reconnect","إعادة الاتصال"),action=reconnect)
-            button(card,text("断开连接","Disconnect","قطع الاتصال"),action=disconnect)
+            button(card,text("更多操作（选择／重连／断开／USB）","More (choose / reconnect / disconnect / USB)","المزيد"),action=::moreMenu)
             val right=column()
-            button(right,text("使用 USB 连接","Connect with USB","اتصال USB"),action=usb)
-            right.addView(label(text("将 iPhone 插入车机 USB 数据接口；插线后会自动枚举连接。","Plug your iPhone into a USB data port; it is discovered automatically.","قم بتوصيل iPhone عبر USB"),14f))
             button(right,text("设置","Settings","الإعدادات")) { render("settings") }
-            right.addView(label("发财的 CarPlay · 0.2.36 · Android 4.3",12f))
+            right.addView(label("CarPlay mini · ${appVersion()} · Android 4.3",12f))
             if(activity.resources.configuration.screenWidthDp>=850) {
                 fun columns(left:View,rightView:View)=LinearLayout(activity).apply {
                     addView(left,LinearLayout.LayoutParams(0,-2,1.6f))

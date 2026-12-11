@@ -60,27 +60,14 @@ class ReceiverSettingsPage(private val activity:Activity,private val log:(String
         }
         section(parent,tr("诊断","Diagnostics")) { box ->
             toggle(box,"usbDirectAudio",tr("有线音频直接投递（重连后生效）","Direct wired audio delivery (reconnect required)"),p.getBoolean("usbDirectAudio",true))
-            choice(box,"usbInRequests",tr("USB 接收请求数量（重连后生效）","USB IN request depth (reconnect required)"),listOf(1,8,16),listOf("1 · reference","8 · default","16 · diagnostic"),UsbReceiveDiagnostics.sanitize(p.getInt("usbInRequests",8)))
-            button(box,tr("暂停／恢复视频接收（30秒音频对照）","Pause/resume video reception (30s audio comparison)")) {
-                val paused=VideoDiagnosticGate.toggle()
-                log("NCM video diagnostic TCP-read pause=$paused durationLimitSeconds=30; audio unchanged")
-                android.widget.Toast.makeText(activity,if(paused)tr("视频接收暂停30秒，保持音乐播放后保存日志","Video receive paused for 30s; keep music playing and save logs") else tr("视频接收已恢复","Video reception resumed"),android.widget.Toast.LENGTH_LONG).show()
-            }
             button(box,tr("保存诊断报告","Save diagnostic report"),export)
-            button(box,tr("上传日志","Upload log"),upload)
-            button(box,tr("重试待上传日志","Retry pending uploads"),retryUpload)
-            button(box,tr("填写上传的问题描述","Upload issue description"),uploadDescription)
-            button(box,tr("清空待上传日志","Clear pending uploads"),clearUploads)
-            text(box,tr("离线时保存脱敏日志，联网后手动重试；不会自动上传。","Sanitized logs stay queued offline; retry manually when online. No automatic uploads."))
-            button(box,tr("选择报告保存文件夹","Choose report folder"),::reportFolder)
             button(box,tr("查看日志","View logs"),logs)
-            button(box,tr("功能诊断与车辆检测","Diagnostics and vehicle tests"),diagnostics)
             button(box,tr("音视频自检","Media self-test"),mediaTest)
-            button(box,tr("声音通道短音测试","Audio channel test"),audioTest)
+            button(box,tr("诊断工具（更多：USB 参数／日志／视频／通道）","More diagnostics tools"),::diagnosticsMore)
             text(box,tr("报告只保存到车机，不会自动发送。","Reports are saved on the head unit and are not sent automatically."))
         }
         section(parent,tr("自动连接","Automatic connection")) { box ->
-            toggle(box,"autoOpenConnect",tr("打开软件自动无线连接","Connect wirelessly when DiPlay opens"),p.getBoolean("autoOpenConnect",true))
+            toggle(box,"autoOpenConnect",tr("打开软件自动无线连接","Connect wirelessly when CarPlay mini opens"),p.getBoolean("autoOpenConnect",true))
             toggle(box,"bootConnect",tr("开机自动连接","Connect after the head unit starts"),s.bootConnect)
             toggle(box,"reconnect",tr("断线后持续重连","Reconnect after disconnect"),s.reconnect)
             toggle(box,"background",tr("返回车机桌面后保持连接","Keep session in background"),s.background)
@@ -97,6 +84,7 @@ class ReceiverSettingsPage(private val activity:Activity,private val log:(String
             button(box,tr("物理尺寸、画布分辨率与安全区域","Physical size, canvas resolution and safe area")) { ReceiverSettingsUi(activity,log).edit(0) }
         }
         section(parent,tr("音频路由","Audio routing")) { box ->
+            volumeSlider(box)
             toggle(box,"audioFocus",tr("协调音频焦点","Coordinate audio focus"),s.audioFocus)
             toggle(box,"navigationDuck",tr("导航播报时压低音乐","Duck music during navigation"),s.navigationDuck)
             val values=(0..20).toList(); val labels=values.map { if(it==0) tr("自动","Automatic") else it.toString() }
@@ -122,11 +110,8 @@ class ReceiverSettingsPage(private val activity:Activity,private val log:(String
             button(box,tr("打开应用系统设置","Open app system settings")) { open(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,true) }
         }
         section(parent,tr("关于与适用范围","About and compatibility")) { box ->
-            button(box,tr("检查更新","Check updates")) { ReceiverUpdate(activity,log).check() }
-            button(box,tr("更新服务地址","Update service address")) { ReceiverUpdate(activity,log).configure() }
-            text(box,tr("手动检查；不会自动下载或安装。","Manual checks; no automatic download or installation."))
             val appVersion = try { activity.packageManager.getPackageInfo(activity.packageName, 0).versionName } catch (_: Exception) { "?" }
-            text(box,"DiPlay adaptation $appVersion · Android ${android.os.Build.VERSION.RELEASE}")
+            text(box,"CarPlay mini $appVersion · Android ${android.os.Build.VERSION.RELEASE}")
             text(box,tr("协议基于原 DiPlay。比亚迪仪表、Android 11 地图嵌入和原版 Home 示例尚不适用于此适配版。","Protocol based on DiPlay. BYD cluster functions, Android11 map embedding and the upstream Home sample are not implemented in this adaptation."))
         }
         button(parent,tr("应用设置并重新连接","Apply settings and reconnect"),apply)
@@ -167,6 +152,58 @@ class ReceiverSettingsPage(private val activity:Activity,private val log:(String
         }
     }
 
+    private fun diagnosticsMore() {
+        val items = arrayOf(
+            tr("USB 接收请求数量","USB IN request depth"),
+            tr("暂停／恢复视频接收（30秒音频对照）","Pause/resume video reception"),
+            tr("上传日志","Upload log"),
+            tr("重试待上传日志","Retry pending uploads"),
+            tr("填写上传的问题描述","Upload issue description"),
+            tr("清空待上传日志","Clear pending uploads"),
+            tr("选择报告保存文件夹","Choose report folder"),
+            tr("功能诊断与车辆检测","Diagnostics and vehicle tests"),
+            tr("声音通道短音测试","Audio channel test")
+        )
+        AlertDialog.Builder(activity).setTitle(tr("诊断工具","Diagnostics tools")).setItems(items) { _, i ->
+            when(i) {
+                0->usbInChoice()
+                1->toggleVideoPause()
+                2->upload()
+                3->retryUpload()
+                4->uploadDescription()
+                5->clearUploads()
+                6->reportFolder()
+                7->diagnostics()
+                8->audioTest()
+            }
+        }.setNegativeButton(tr("取消","Cancel"),null).show()
+    }
+    private fun usbInChoice() {
+        val values=listOf(1,8,16); val labels=listOf("1 · reference","8 · default","16 · diagnostic")
+        val cur=UsbReceiveDiagnostics.sanitize(p.getInt("usbInRequests",8))
+        AlertDialog.Builder(activity).setTitle(tr("USB 接收请求数量（重连后生效）","USB IN request depth (reconnect required)"))
+            .setSingleChoiceItems(labels.toTypedArray(),values.indexOf(cur)) { dialog,index ->
+                p.edit().putInt("usbInRequests",values[index]).commit()
+                log("设置更新：usbInRequests=${values[index]}；重新连接生效")
+                dialog.dismiss()
+            }.setNegativeButton(tr("取消","Cancel"),null).show()
+    }
+    private fun toggleVideoPause() {
+        val paused=VideoDiagnosticGate.toggle()
+        log("NCM video diagnostic TCP-read pause=$paused durationLimitSeconds=30; audio unchanged")
+        android.widget.Toast.makeText(activity,if(paused)tr("视频接收暂停30秒，保持音乐播放后保存日志","Video receive paused for 30s; keep music playing and save logs") else tr("视频接收已恢复","Video reception resumed"),android.widget.Toast.LENGTH_LONG).show()
+    }
+    private fun volumeSlider(box:LinearLayout) {
+        val tv=TextView(activity); val bar=SeekBar(activity)
+        bar.max=100; bar.progress=s.volume
+        tv.text=tr("应用音量","App volume")+": ${bar.progress}%"
+        bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(v:SeekBar,progress:Int,fromUser:Boolean){ tv.text=tr("应用音量","App volume")+": $progress%" }
+            override fun onStartTrackingTouch(v:SeekBar){}
+            override fun onStopTrackingTouch(v:SeekBar){ p.edit().putInt("volume",bar.progress).commit(); log("设置更新：volume=${bar.progress}") }
+        })
+        box.addView(tv); box.addView(bar)
+    }
     private fun reportFolder() {
         val input=EditText(activity).apply { inputType=InputType.TYPE_CLASS_TEXT; setText(p.getString("reportDirectory","DiPlayLegacy")) }
         AlertDialog.Builder(activity).setTitle(tr("存储根目录下的文件夹名称","Folder below shared-storage root")).setView(input).setPositiveButton(tr("保存","Save")) { _,_ ->

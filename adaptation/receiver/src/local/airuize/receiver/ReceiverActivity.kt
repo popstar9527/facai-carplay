@@ -209,7 +209,8 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         layout.addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         quickActions = LinearLayout(this)
         val menu = Button(this).apply {
-            text = tr("菜单", "Menu", "القائمة") + " v0.2.36"; textSize = 13f; setPadding(0, 0, 0, 0)
+            val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch(_:Exception) { "?" }
+            text = tr("菜单", "Menu", "القائمة") + " v$ver"; textSize = 13f; setPadding(0, 0, 0, 0)
             setOnClickListener { controls.visibility = if (controls.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         }
         val actionWidth = (100 * resources.displayMetrics.density + 0.5f).toInt()
