@@ -69,7 +69,7 @@ class SteeringVoiceService : Service() {
         super.onCreate()
         val launch = PendingIntent.getActivity(this, 0, Intent(this, ReceiverActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT)
         startForeground(13, Notification.Builder(this).setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("发财的 CarPlay · 方向盘语音键")
+            .setContentTitle("CarPlay mini · 方向盘语音键")
             .setContentText("点击语音键：打开 CarPlay / 调用 Siri").setContentIntent(launch).setOngoing(true).build())
         Thread({
             synchronized(lock) {

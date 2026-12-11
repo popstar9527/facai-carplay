@@ -117,7 +117,7 @@ class LegacyWiredService : VpnService() {
         if(prepare(this)!=null) { log("USB requires system VPN consent"); stopSelf(); return START_NOT_STICKY }
         LegacySessionService.instance?.disconnect()
         val open=PendingIntent.getActivity(this,0,Intent(this,ReceiverActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT)
-        startForeground(44,Notification.Builder(this).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("发财的 CarPlay · USB").setContentText("USB / NCM session").setContentIntent(open).setOngoing(true).build())
+        startForeground(44,Notification.Builder(this).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("CarPlay mini · USB").setContentText("USB / NCM session").setContentIntent(open).setOngoing(true).build())
         log("Firmware path: USB Host / descriptor configuration / NCM NTB16 / IPv6 TUN")
         main.post(poll); return START_NOT_STICKY
     }

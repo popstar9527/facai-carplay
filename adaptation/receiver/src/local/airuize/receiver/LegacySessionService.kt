@@ -62,7 +62,7 @@ class LegacySessionService : Service() {
     private fun foreground() {
         val open = PendingIntent.getActivity(this,0,Intent(this,ReceiverActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this,1,Intent(this,LegacySessionService::class.java).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT)
-        val builder = Notification.Builder(this).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("发财的 CarPlay")
+        val builder = Notification.Builder(this).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("CarPlay mini")
             .setContentText("CarPlay session service").setContentIntent(open).setOngoing(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",stop)
         startForeground(43,builder.build())
     }
