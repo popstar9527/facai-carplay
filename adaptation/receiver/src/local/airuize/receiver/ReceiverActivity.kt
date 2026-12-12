@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class ReceiverActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var homeUi: ReceiverHomeUi
     private lateinit var quickActions: LinearLayout
+    private lateinit var settingsButton: Button
     private var awaitingProjection = false
     // 三指下滑手势状态（自实现，避免 GestureDetector 在多点下 e1 指针数恒为 1 的误判）。
     private var gDownY = 0f
@@ -232,16 +233,27 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             text=tr("首页", "Home", "الرئيسية"); setOnClickListener { showHome() }
         }, LinearLayout.LayoutParams(actionWidth, actionHeight))
         layout.addView(quickActions, menuParams)
+        // 投屏页右下角悬浮「设置」按钮：三指手势在部分低版本车机上不可靠，先保留按钮作为兜底入口。
+        settingsButton = Button(this).apply {
+            text = tr("设置", "Settings", "الإعدادات")
+            textSize = 13f
+            setBackgroundColor(0xcc222222.toInt())
+            setTextColor(android.graphics.Color.WHITE)
+            setOnClickListener { openSettings() }
+        }
+        val setBtnW = (96 * resources.displayMetrics.density + 0.5f).toInt()
+        val setBtnH = (40 * resources.displayMetrics.density + 0.5f).toInt()
+        layout.addView(settingsButton, FrameLayout.LayoutParams(setBtnW, setBtnH, Gravity.BOTTOM or Gravity.RIGHT))
         homeUi=ReceiverHomeUi(this, ::tr,
             { if(controller?.activeSession!=null || LegacyWiredService.instance?.activeSession!=null) showProjection() else choosePhone() },
             ::startUsb, ::choosePhone, { stopReceiver { showHome() } },
             { if(controller?.activeSession!=null || LegacyWiredService.instance?.activeSession!=null) stopReceiver { autoConnect() } else autoConnect() },
             ::showProjection,
             { ReceiverSettingsUi(this, ::log).show() },
-            { homeUi.view.visibility=View.GONE; quickActions.visibility=View.VISIBLE; controls.visibility=View.VISIBLE },
+            { homeUi.view.visibility=View.GONE; quickActions.visibility=View.VISIBLE; controls.visibility=View.VISIBLE; settingsButton.visibility=View.VISIBLE },
             { startActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME)) },
             { box -> ReceiverSettingsPage(this,::log,::choosePhone,::startUsb,::exportReport,::showReport,
-                { homeUi.view.visibility=View.GONE; quickActions.visibility=View.VISIBLE; controls.visibility=View.VISIBLE },
+                { homeUi.view.visibility=View.GONE; quickActions.visibility=View.VISIBLE; controls.visibility=View.VISIBLE; settingsButton.visibility=View.VISIBLE },
                 ::selfTest,::chooseAudioChannel,::testAudioChannel,::applySavedSettings,
                 { uploadReport() },{ uploadReport(true) },::editUploadDescription,::clearPendingUploads).render(box) })
         layout.addView(homeUi.view, FrameLayout.LayoutParams(-1,-1))
@@ -293,11 +305,12 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
     }
     private fun showHome() {
         awaitingProjection=false; homeUi.render(); homeUi.view.visibility=View.VISIBLE
-        controls.visibility=View.GONE; quickActions.visibility=View.GONE; refreshHomeStatus()
+        controls.visibility=View.GONE; quickActions.visibility=View.GONE; settingsButton.visibility=View.GONE; refreshHomeStatus()
     }
     private fun showProjection() {
         awaitingProjection=false; homeUi.view.visibility=View.GONE
         controls.visibility=View.GONE; quickActions.visibility=View.GONE
+        settingsButton.visibility=View.VISIBLE
         videoBox.visibility=View.VISIBLE; video.visibility=View.VISIBLE; hideSystemBars()
         // Show the rendering target before waiting for decoded video. Layout/window changes
         // may replace the native Surface while Android keeps its Java wrapper.
