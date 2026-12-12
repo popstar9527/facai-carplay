@@ -45,7 +45,7 @@ PY
   "$rec/test-support/android/util/Log.java"
 
 # 3) Compile the test sources against the built receiver.jar.
-deps_cp="$deps_dir/junit-4.13.2.jar:$deps_dir/hamcrest-core-1.3.jar:$deps_dir/bcprov-jdk15to18-1.79.jar:$deps_dir/bctls-jdk15to18-1.79.jar:$deps_dir/bcutil-jdk15to18-1.79.jar:$deps_dir/jmdns-3.5.9.jar:$deps_dir/slf4j-api-1.7.36.jar:$deps_dir/slf4j-nop-1.7.36.jar"
+deps_cp="$deps_dir/junit-4.13.2.jar:$deps_dir/hamcrest-core-1.3.jar:$deps_dir/bcprov-jdk15to18-1.79.jar:$deps_dir/bctls-jdk15to18-1.79.jar:$deps_dir/bcutil-jdk15to18-1.79.jar:$deps_dir/jmdns-3.5.9.jar:$deps_dir/slf4j-api-1.7.36.jar:$deps_dir/slf4j-nop-1.7.36.jar:$deps_dir/concentus-1.0.2.jar"
 base_cp="$rec/build/receiver.jar:$deps_cp:$kotlin_dir/lib/kotlin-stdlib.jar"
 "$java_home/bin/java" -Xmx2g -cp "$kotlin_dir/lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -kotlin-home "$kotlin_dir" -jvm-target 1.8 -Xfriend-paths="$rec/build/receiver.jar" \

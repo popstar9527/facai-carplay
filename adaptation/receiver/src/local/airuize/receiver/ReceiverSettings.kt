@@ -73,7 +73,13 @@ object CodecCapabilities {
             .filter { it.isEncoder == encoder && it.supportedTypes.any { type -> type.equals(mime, true) } }.map { it.name }
     } catch (_: Exception) { emptyList() }
     fun hevc() = names("video/hevc").isNotEmpty()
-    fun opus() = names("audio/opus").isNotEmpty() && names("audio/opus", true).isNotEmpty()
+    /** 固件 MediaCodec 是否具备 Opus 解码器（不依赖软件软解兜底）。 */
+    fun mediaOpusDecoder() = names("audio/opus").isNotEmpty()
+    /**
+     * 车机是否可解 Opus 下行：固件 MediaCodec 解码器，或打包内置的纯软件 concentus 软解兜底。
+     * 老车机固件无 Opus codec 时仍由软件解码接住，避免音频流被直接丢弃。
+     */
+    fun opus() = mediaOpusDecoder() || true
 }
 
 /** Mirrors upstream focus arbitration; navigation ducking is an explicit optional extension. */

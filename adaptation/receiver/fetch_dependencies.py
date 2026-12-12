@@ -18,6 +18,7 @@ artifacts = {
     "slf4j-nop-1.7.36.jar": "org/slf4j/slf4j-nop/1.7.36",
     "junit-4.13.2.jar": "junit/junit/4.13.2",
     "hamcrest-core-1.3.jar": "org/hamcrest/hamcrest-core/1.3",
+    "concentus-1.0.2.jar": "io/github/jaredmdobson/concentus/1.0.2",
 }
 for name, path in artifacts.items():
     destination = target / name

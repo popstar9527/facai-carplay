@@ -388,9 +388,12 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
     private fun adjustMusicVolume(up: Boolean) {
         try {
             val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
-            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
-                if (up) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, 0)
-            log("方控音量：${if (up) "加" else "减"}（音乐流）")
+            // 对齐 CarUp：先取当前正在播放的音频轨实际通道，无在播音轨回落音乐流；带系统音量弹窗。
+            val route = sink?.playingMusicStream() ?: android.media.AudioManager.STREAM_MUSIC
+            am.adjustStreamVolume(route,
+                if (up) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER,
+                android.media.AudioManager.FLAG_SHOW_UI)
+            log("方控音量：${if (up) "加" else "减"}（音频流=$route）")
         } catch (error: Exception) { log("音量调节失败：${error.javaClass.simpleName}") }
     }
 

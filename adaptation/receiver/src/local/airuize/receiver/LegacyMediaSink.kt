@@ -8,6 +8,7 @@ import android.media.MediaRecorder
 import android.view.Surface
 import com.shilapi.xcertplay.airplay.*
 import com.shilapi.xcertplay.media.*
+import io.github.jaredmdobson.concentus.OpusDecoder
 import java.io.Closeable
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -35,6 +36,11 @@ class LegacyMediaSink(private val log: (String) -> Unit, private val rendered: (
     fun lastVideoRenderedAt(): Long = diagnostics.lastVideoRenderedAt.get()
     @Synchronized fun diagnosticSummary(): String = diagnostics.summary() + "；当前音频流=${audio.size}；当前麦克风流=${microphones.size}；Surface有效=${surfaceState.snapshot.target?.isValid == true}；视频编码=$videoCodec；视频配置就绪=${configuration.snapshot!=null}；配置字节=${configuration.snapshot?.size ?: 0}；目标=${videoWidth}x${videoHeight}；fps=${settings.effectiveFps()}" +
         audio.values.joinToString("\n", prefix = if (audio.isEmpty()) "" else "\n") { it.summary() }
+    /** 取当前在播音轨的实际 Android 音频流类型；都不在播放时返回 null，由调用方回落音乐流。 */
+    fun playingMusicStream(): Int? {
+        for (a in audio.values) a.playingStreamType()?.let { return it }
+        return null
+    }
     fun setSurface(value: Surface?, force:Boolean=false) {
         if(surfaceState.attach(value,force)) {
             resync.set(true)
@@ -226,6 +232,13 @@ private class LegacyAudio(private val format: com.shilapi.xcertplay.airplay.Audi
     @Volatile private var actualStream = stream
     init { Thread({ run() }, "legacy-audio").apply { isDaemon = true; start() } }
     fun summary(): String = "音频通道统计：用途=${AudioDiagnostics.purpose(format.audioType)}；type=${format.payloadType}；Android=${AudioDiagnostics.androidStreamName(actualStream)}($actualStream)；请求通道=$stream；RTP=${received.get()}；写入字节=${written.get()}；入队拒绝=${dropped.get()}；AudioTrack状态=${outputState}；播放状态=${outputPlayState}；队列=${queue.size}/192；最大到包间隔ms=${maxGapMs.get()}；最大写入耗时ms=${maxWriteMs.get()}；RTP序号缺口=${sequenceGaps.get()}；PCM时间戳缺帧=${timeline.gapFrames}；PCM时间戳大跳变=${timeline.discontinuities}；重复或乱序=${outOfOrder.get()}；重缓冲=${rebuffers.get()}；PCM样本=${pcmSamples.get()}；PCM峰值=${pcmPeak.get()}；PCM满幅样本=${pcmClipped.get()}；PCM对齐异常=${invalidPcm.get()}（仅统计、不记录声音；序号缺口不等于永久丢包）"
+    /** 正在播放的音频轨实际通道；无在播音轨时返回 null（供音量键对齐 CarUp 动态取流）。 */
+    fun playingStreamType(): Int? {
+        val t = track ?: return null
+        return try {
+            if (outputPlayState == AudioTrack.PLAYSTATE_PLAYING) actualStream else null
+        } catch (_: Exception) { null }
+    }
     fun offer(bytes: ByteArray, sample: Int) {
         if (stopped.get()) return
         diagnostics.audioPackets.incrementAndGet()
@@ -254,6 +267,8 @@ private class LegacyAudio(private val format: com.shilapi.xcertplay.airplay.Audi
         var codec: MediaCodec? = null
         var inputs: Array<ByteBuffer>? = null
         var outputs: Array<ByteBuffer>? = null
+        var softOpus: OpusDecoder? = null
+        val opusPcmBuf = ByteArray(5760 * format.channels * 2)
         val info = MediaCodec.BufferInfo()
         try {
             playbackPriority=android.os.Process.getThreadPriority(android.os.Process.myTid())
@@ -305,21 +320,42 @@ private class LegacyAudio(private val format: com.shilapi.xcertplay.airplay.Audi
             log("Audio buffer requested=${plan.trackBufferBytes} actual=${capacity ?: -1} start=$startBytes mediaMs=${settings.effectiveBufferMillis()}")
             coordinator.acquire(output, selection.channel)
             log("音频选路：用途=${AudioDiagnostics.purpose(format.audioType)}；Android=${AudioDiagnostics.androidStreamName(actualStream)}($actualStream)；请求通道=$stream；输出声道数=${format.channels}；rate=${format.sampleRate}；state=${output.state}；playState=${output.playState}")
-            if (format.codec != AudioCodecKind.LPCM) {
-                val mime = if (format.codec == AudioCodecKind.OPUS) "audio/opus" else "audio/mp4a-latm"
-                val mediaFormat = MediaFormat.createAudioFormat(mime, format.sampleRate, format.channels)
-                if (format.codec == AudioCodecKind.AAC_LC) mediaFormat.setInteger("is-adts", 1)
-                val frequency = MediaCodecSupport.aacFrequencyIndex(format.sampleRate)
-                mediaFormat.setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf(((2 shl 3) or (frequency shr 1)).toByte(),
-                    (((frequency and 1) shl 7) or (format.channels shl 3)).toByte())))
-                if(format.codec == AudioCodecKind.OPUS) {
-                    mediaFormat.setByteBuffer("csd-0", ByteBuffer.wrap(opusHead(format.channels, format.sampleRate)))
-                    mediaFormat.setByteBuffer("csd-1", ByteBuffer.wrap(java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(6500000L).array()))
-                    mediaFormat.setByteBuffer("csd-2", ByteBuffer.wrap(java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(80000000L).array()))
+            fun buildSoftOpus(): OpusDecoder? {
+                return try { OpusDecoder(format.sampleRate, format.channels) }
+                catch (_: Exception) {
+                    try { OpusDecoder(48000, format.channels) }
+                    catch (e2: Exception) { log("Opus 软件软解不可用：${e2.javaClass.simpleName}"); null }
                 }
-                codec = MediaCodec.createDecoderByType(mime)
-                codec.configure(mediaFormat, null, null, 0); codec.start()
-                inputs = codec.inputBuffers; outputs = codec.outputBuffers
+            }
+            if (format.codec != AudioCodecKind.LPCM) {
+                val useMediaCodec = format.codec != AudioCodecKind.OPUS || CodecCapabilities.mediaOpusDecoder()
+                if (useMediaCodec) {
+                    val mime = if (format.codec == AudioCodecKind.OPUS) "audio/opus" else "audio/mp4a-latm"
+                    val mediaFormat = MediaFormat.createAudioFormat(mime, format.sampleRate, format.channels)
+                    if (format.codec == AudioCodecKind.AAC_LC) mediaFormat.setInteger("is-adts", 1)
+                    val frequency = MediaCodecSupport.aacFrequencyIndex(format.sampleRate)
+                    mediaFormat.setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf(((2 shl 3) or (frequency shr 1)).toByte(),
+                        (((frequency and 1) shl 7) or (format.channels shl 3)).toByte())))
+                    if(format.codec == AudioCodecKind.OPUS) {
+                        mediaFormat.setByteBuffer("csd-0", ByteBuffer.wrap(opusHead(format.channels, format.sampleRate)))
+                        mediaFormat.setByteBuffer("csd-1", ByteBuffer.wrap(java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(6500000L).array()))
+                        mediaFormat.setByteBuffer("csd-2", ByteBuffer.wrap(java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(80000000L).array()))
+                    }
+                    try {
+                        codec = MediaCodec.createDecoderByType(mime)
+                        codec.configure(mediaFormat, null, null, 0); codec.start()
+                        inputs = codec.inputBuffers; outputs = codec.outputBuffers
+                    } catch (e: Exception) {
+                        if (format.codec == AudioCodecKind.OPUS) {
+                            codec = null; softOpus = buildSoftOpus()
+                            log("Opus MediaCodec 配置失败，回退软件软解：${e.message?.take(80)}")
+                        } else throw e
+                    }
+                } else {
+                    // 老车机固件无 Opus MediaCodec：启用内置 concentus 纯软件软解兜底，避免音频流被丢弃。
+                    softOpus = buildSoftOpus()
+                    log("Opus 固件无 MediaCodec，启用软件软解兜底")
+                }
             }
             fun write(bytes: ByteArray) {
                 if(bytes.size%(format.channels*2)!=0) {
@@ -396,18 +432,30 @@ private class LegacyAudio(private val format: com.shilapi.xcertplay.airplay.Audi
                 if (packet.first.size <= 12) continue
                 packetBytes.addAndGet(-(packet.first.size-12).toLong())
                 var payload = packet.first.copyOfRange(12, packet.first.size)
-                if (codec == null) {val begin=System.nanoTime(); for (i in 0 until payload.size - 1 step 2) { val b = payload[i]; payload[i] = payload[i + 1]; payload[i + 1] = b }; maximum(decodeMaxUs,(System.nanoTime()-begin)/1000);write(payload) }
-                else {
-                    if (format.codec == AudioCodecKind.AAC_LC) payload = MediaCodecSupport.adtsFrame(payload, format.sampleRate, format.channels)
-                    var index = -1
-                    val deadline = System.nanoTime() + 250_000_000L
-                    while (index < 0 && !stopped.get() && System.nanoTime() < deadline) { drain(); index = codec.dequeueInputBuffer(10000) }
-                    if (index < 0) { log("AAC 输入缓冲超时"); continue }
-                    val input = inputs!![index]; input.clear()
-                    if (payload.size > input.remaining()) { codec.queueInputBuffer(index, 0, 0, 0, 0); continue }
-                    input.put(payload)
-                    val pts = ((packet.second.toLong() - firstSample.toLong()) and 0xffffffffL) * 1_000_000L / format.sampleRate
-                    codec.queueInputBuffer(index, 0, payload.size, pts, 0); drain()
+                when {
+                    codec != null -> {
+                        if (format.codec == AudioCodecKind.AAC_LC) payload = MediaCodecSupport.adtsFrame(payload, format.sampleRate, format.channels)
+                        var index = -1
+                        val deadline = System.nanoTime() + 250_000_000L
+                        while (index < 0 && !stopped.get() && System.nanoTime() < deadline) { drain(); index = codec!!.dequeueInputBuffer(10000) }
+                        if (index < 0) { log("AAC 输入缓冲超时"); continue }
+                        val input = inputs!![index]; input.clear()
+                        if (payload.size > input.remaining()) { codec!!.queueInputBuffer(index, 0, 0, 0, 0); continue }
+                        input.put(payload)
+                        val pts = ((packet.second.toLong() - firstSample.toLong()) and 0xffffffffL) * 1_000_000L / format.sampleRate
+                        codec!!.queueInputBuffer(index, 0, payload.size, pts, 0); drain()
+                    }
+                    softOpus != null -> {
+                        if (payload.size < 4) continue
+                        val begin=System.nanoTime()
+                        val dec = try { softOpus.decode(payload, 0, payload.size, opusPcmBuf, 0, opusPcmBuf.size / 2, false) }
+                        catch (e: Exception) { -1 }
+                        maximum(decodeMaxUs,(System.nanoTime()-begin)/1000)
+                        if (dec > 0) write(java.util.Arrays.copyOf(opusPcmBuf, dec * format.channels * 2))
+                    }
+                    else -> {
+                        val begin=System.nanoTime(); for (i in 0 until payload.size - 1 step 2) { val b = payload[i]; payload[i] = payload[i + 1]; payload[i + 1] = b }; maximum(decodeMaxUs,(System.nanoTime()-begin)/1000);write(payload)
+                    }
                 }
             }
         } catch (e: Exception) { log("音频失败：用途=${AudioDiagnostics.purpose(format.audioType)}；请求通道=$stream；实际通道=$actualStream；${e.javaClass.simpleName}；原因=${e.message?.take(160)}") }

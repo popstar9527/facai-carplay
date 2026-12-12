@@ -50,7 +50,7 @@ if upload_config:
 else: print('Source-only build: upload credential omitted')
 
 PY
-compiler_cp="$platform_jar:$dependencies/bcprov-jdk15to18-1.79.jar:$dependencies/bctls-jdk15to18-1.79.jar:$dependencies/bcutil-jdk15to18-1.79.jar:$dependencies/jmdns-3.5.9.jar:$dependencies/slf4j-api-1.7.36.jar:$kotlin_dir/lib/kotlin-stdlib.jar"
+compiler_cp="$platform_jar:$dependencies/bcprov-jdk15to18-1.79.jar:$dependencies/bctls-jdk15to18-1.79.jar:$dependencies/bcutil-jdk15to18-1.79.jar:$dependencies/jmdns-3.5.9.jar:$dependencies/slf4j-api-1.7.36.jar:$dependencies/concentus-1.0.2.jar:$kotlin_dir/lib/kotlin-stdlib.jar"
 "$jdk_dir/bin/javac" -source 8 -target 8 -bootclasspath "$platform_jar" -d "$build_dir/java" \
     "$project_dir/src/local/airuize/receiver/LegacyCharsetFields.java"
 "$jdk_dir/bin/jar" cf "$build_dir/java.jar" -C "$build_dir/java" .
@@ -76,7 +76,7 @@ PYSDK
 "$jdk_dir/bin/java" -Xmx2g -cp "$build_tools/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 18 \
     --pg-conf "$project_dir/shrink.pro" --lib "$platform_jar" --output "$build_dir/dex" "$build_dir/receiver.jar" "$build_dir/java.jar" \
     "$kotlin_dir/lib/kotlin-stdlib.jar" "$dependencies/bcprov-jdk15to18-1.79.jar" "$dependencies/bctls-jdk15to18-1.79.jar" "$dependencies/bcutil-jdk15to18-1.79.jar" \
-    "$build_dir/jmdns-legacy.jar" "$dependencies/slf4j-api-1.7.36.jar" "$dependencies/slf4j-nop-1.7.36.jar"
+    "$build_dir/jmdns-legacy.jar" "$dependencies/slf4j-api-1.7.36.jar" "$dependencies/slf4j-nop-1.7.36.jar" "$dependencies/concentus-1.0.2.jar"
 cp "$build_dir/resources.apk" "$build_dir/unsigned.apk"
 (cd "$build_dir/dex" && zip -q -u "$build_dir/unsigned.apk" classes*.dex)
 (cd "$build_dir/native" && zip -q -u "$build_dir/unsigned.apk" lib/armeabi-v7a/libdiplay_usb.so)
