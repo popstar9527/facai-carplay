@@ -19,12 +19,12 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
     val status=TextView(activity).apply { setTextColor(Color.rgb(168,182,202)); textSize=17f }
     val stage=TextView(activity).apply { setTextColor(Color.rgb(120,134,156)); textSize=14f; setPadding(0,dp(2),0,dp(6)) }
     val progress=ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
-        max=100; progress=0; visibility=View.GONE; minimumHeight=dp(8)
+        max=100; progress=0; visibility=View.GONE; minimumHeight=dp(10)
+        isIndeterminate=false
         val track=GradientDrawable().apply { setColor(Color.rgb(35,48,66)); setCornerRadius(dp(6).toFloat()) }
-        val fill=GradientDrawable().apply { setColor(Color.rgb(166,200,255)); setCornerRadius(dp(6).toFloat()) }
-        val layers=android.graphics.drawable.LayerDrawable(arrayOf(track,fill))
-        layers.setId(0, android.R.id.background); layers.setId(1, android.R.id.progress)
-        progressDrawable=layers
+        val fill=GradientDrawable().apply { setColor(Color.rgb(90,170,255)); setCornerRadius(dp(6).toFloat()) }
+        background=track
+        progressDrawable=fill
         setPadding(0,dp(6),0,dp(6))
     }
     val percent=TextView(activity).apply {
