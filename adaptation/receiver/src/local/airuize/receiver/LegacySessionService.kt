@@ -22,6 +22,7 @@ class LegacySessionService : Service() {
     @Volatile var microphoneEnabled = false; private set
     @Volatile var observer: ((String)->Unit)? = null
     @Volatile var frameObserver: (()->Unit)? = null
+    @Volatile var sessionActiveObserver: (()->Unit)? = null
     private val history = StringBuilder("DiPlay Legacy 0.2.36; SDK18\n")
     private val handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it,"legacy-session-lifecycle").apply { isDaemon=true } }
@@ -109,7 +110,8 @@ class LegacySessionService : Service() {
             val media=LegacyMediaSink(::log, { created?.frameRendered(); if(nextFrame.compareAndSet(true,false)) frameObserver?.invoke() }, display.widthPixels,display.heightPixels,settings,this)
             val next=LegacyWirelessController(applicationContext,media,::log,display.widthPixels,display.heightPixels,settings.gps,
                 { reason -> handler.post { if(controller===created && id==generation.get()) failed(reason) } },settings,
-                { handler.post { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); log("OEM return to head-unit launcher") } })
+                { handler.post { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); log("OEM return to head-unit launcher") } },
+                { handler.post { sessionActiveObserver?.invoke() } })
             created=next
             microphoneEnabled=settings.microphone && packageManager.checkPermission(android.Manifest.permission.RECORD_AUDIO,packageName)==android.content.pm.PackageManager.PERMISSION_GRANTED
             nextFrame.set(true)
@@ -151,7 +153,7 @@ class LegacySessionService : Service() {
             handler.post { if(id==generation.get()) after?.invoke() }
         }
     }
-    override fun onDestroy() { disconnect(); worker.shutdown(); observer=null; frameObserver=null; instance=null; super.onDestroy() }
+    override fun onDestroy() { disconnect(); worker.shutdown(); observer=null; frameObserver=null; sessionActiveObserver=null; instance=null; super.onDestroy() }
     companion object {
         @Volatile var instance: LegacySessionService? = null
         const val CONNECT="local.airuize.receiver.CONNECT"

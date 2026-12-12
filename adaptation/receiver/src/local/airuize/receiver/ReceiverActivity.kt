@@ -21,20 +21,19 @@ import java.util.concurrent.atomic.AtomicInteger
 class ReceiverActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var homeUi: ReceiverHomeUi
     private lateinit var quickActions: LinearLayout
-    private lateinit var settingsButton: Button
     private var awaitingProjection = false
-    // 三指下滑手势状态（自实现，避免 GestureDetector 在多点下 e1 指针数恒为 1 的误判）。
+    // 双指下滑手势状态（自实现，避免 GestureDetector 在多点下 e1 指针数恒为 1 的误判）。
     private var gDownY = 0f
     private var gPointers = 0
     private var gFired = false
-    private fun handleThreeFingerGesture(e: MotionEvent): Boolean {
+    private fun handleTwoFingerGesture(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { gPointers = 1; gDownY = e.rawY; gFired = false }
             MotionEvent.ACTION_POINTER_DOWN -> { gPointers = e.pointerCount }
             MotionEvent.ACTION_POINTER_UP -> { gPointers = (e.pointerCount - 1).coerceAtLeast(0) }
             MotionEvent.ACTION_MOVE -> {
                 gPointers = e.pointerCount
-                if (!gFired && gPointers >= 3 && e.rawY - gDownY > 60f) { gFired = true; openSettings(); return true }
+                if (!gFired && gPointers >= 2 && e.rawY - gDownY > 60f) { gFired = true; openSettings(); return true }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { gPointers = 0; gFired = false }
         }
@@ -80,6 +79,8 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             sessionService = (binder as LegacySessionService.LocalBinder).service
             sessionService?.observer = ::log
             sessionService?.frameObserver = { runOnUiThread { if(!destroyed) { sessionService?.setSurface(video.holder.surface.takeIf { it.isValid }); log("视频恢复确认：当前Surface已输出首帧；投屏页可见=${homeUi.view.visibility!=View.VISIBLE}"); if(awaitingProjection && homeUi.view.visibility==View.VISIBLE) showProjection(); awaitingProjection=false } } }
+            // 会话激活即进入 CarPlay 投屏页（首帧为兜底），连接成功后自动进入。
+            sessionService?.sessionActiveObserver = { runOnUiThread { if(!destroyed && controller?.activeSession!=null && homeUi.view.visibility==View.VISIBLE) showProjection() } }
             sessionService?.setSurface(video.holder.surface.takeIf { it.isValid })
             val active=controller?.activeSession != null || LegacyWiredService.instance?.activeSession != null
             if(intent.action==SteeringVoiceService.SIRI_ACTION || intent.action==SteeringVoiceService.VOICE_ACTION) {
@@ -144,8 +145,8 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         val preferences = getSharedPreferences("receiver-ui", MODE_PRIVATE)
         val display = ReceiverSettings.read(this).display(); displayWidth=display.widthPixels; displayHeight=display.heightPixels
         val layout = FrameLayout(this).apply { layoutDirection = if(strings.language()=="ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
-        // 三指下滑进入设置（不影响投屏单/双指触摸）；手势同时挂到根布局与投屏 Surface 兜底。
-        layout.setOnTouchListener { _, e -> handleThreeFingerGesture(e); false }
+        // 双指下滑进入设置（不影响投屏单指触摸）；手势同时挂到根布局与投屏 Surface 兜底。
+        layout.setOnTouchListener { _, e -> handleTwoFingerGesture(e); false }
         controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xee202020.toInt()) }
         var toolbar = LinearLayout(this)
         var buttonCount = 0
@@ -203,7 +204,7 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             }
         }
         video.setOnTouchListener { view, event ->
-            handleThreeFingerGesture(event)
+            handleTwoFingerGesture(event)
             val session = controller?.activeSession ?: LegacyWiredService.instance?.activeSession
             if (session != null) {
                 val action = event.actionMasked
@@ -233,27 +234,16 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             text=tr("首页", "Home", "الرئيسية"); setOnClickListener { showHome() }
         }, LinearLayout.LayoutParams(actionWidth, actionHeight))
         layout.addView(quickActions, menuParams)
-        // 投屏页右下角悬浮「设置」按钮：三指手势在部分低版本车机上不可靠，先保留按钮作为兜底入口。
-        settingsButton = Button(this).apply {
-            text = tr("设置", "Settings", "الإعدادات")
-            textSize = 13f
-            setBackgroundColor(0xcc222222.toInt())
-            setTextColor(android.graphics.Color.WHITE)
-            setOnClickListener { openSettings() }
-        }
-        val setBtnW = (96 * resources.displayMetrics.density + 0.5f).toInt()
-        val setBtnH = (40 * resources.displayMetrics.density + 0.5f).toInt()
-        layout.addView(settingsButton, FrameLayout.LayoutParams(setBtnW, setBtnH, Gravity.BOTTOM or Gravity.RIGHT))
         homeUi=ReceiverHomeUi(this, ::tr,
             { if(controller?.activeSession!=null || LegacyWiredService.instance?.activeSession!=null) showProjection() else choosePhone() },
             ::startUsb, ::choosePhone, { stopReceiver { showHome() } },
             { if(controller?.activeSession!=null || LegacyWiredService.instance?.activeSession!=null) stopReceiver { autoConnect() } else autoConnect() },
             ::showProjection,
             { ReceiverSettingsUi(this, ::log).show() },
-            { homeUi.view.visibility=View.GONE; quickActions.visibility=View.VISIBLE; controls.visibility=View.VISIBLE; settingsButton.visibility=View.VISIBLE },
+            { homeUi.view.visibility=View.GONE; quickActions.visibility=View.VISIBLE; controls.visibility=View.VISIBLE },
             { startActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME)) },
             { box -> ReceiverSettingsPage(this,::log,::choosePhone,::startUsb,::exportReport,::showReport,
-                { homeUi.view.visibility=View.GONE; quickActions.visibility=View.VISIBLE; controls.visibility=View.VISIBLE; settingsButton.visibility=View.VISIBLE },
+                { homeUi.view.visibility=View.GONE; quickActions.visibility=View.VISIBLE; controls.visibility=View.VISIBLE },
                 ::selfTest,::chooseAudioChannel,::testAudioChannel,::applySavedSettings,
                 { uploadReport() },{ uploadReport(true) },::editUploadDescription,::clearPendingUploads).render(box) })
         layout.addView(homeUi.view, FrameLayout.LayoutParams(-1,-1))
@@ -289,28 +279,50 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         registerReceiver(bluetoothEvents,filter); bluetoothEventsRegistered=true
         log("启动策略：进入首页默认不建立蓝牙连接；自动连接=${preferences.getBoolean("autoOpenConnect",true)}；开机连接=${ReceiverSettings.read(this).bootConnect}")
     }
+    private fun stageProgress(stage: String): Int = when {
+        stage.contains("首帧") -> 100
+        stage.contains("会话已激活") -> 92
+        stage.contains("认证和无线启动") -> 84
+        stage.contains("iAP2 通道") -> 76
+        stage.contains("RFCOMM") -> 66
+        stage.contains("控制服务") -> 56
+        stage.contains("发布") -> 50
+        stage.contains("服务记录") -> 44
+        stage.contains("mDNS") -> 36
+        stage.contains("组播锁") -> 28
+        stage.contains("TCP") -> 20
+        stage.contains("启动参数") -> 10
+        else -> 40
+    }
     private fun refreshHomeStatus() {
         if(!::homeUi.isInitialized) return
         val active=controller?.activeSession!=null || LegacyWiredService.instance?.activeSession!=null
+        val connecting = sessionService?.hasConnectionRequest==true || awaitingProjection
         homeUi.status.text=when {
             active -> tr("已连接，可返回 CarPlay", "Connected — return to CarPlay", "متصل")
-            sessionService?.hasConnectionRequest==true || awaitingProjection -> tr("正在连接…", "Connecting…", "جار الاتصال")
+            connecting -> tr("正在连接…", "Connecting…", "جار الاتصال")
             else -> tr("请选择无线或 USB 连接", "Choose wireless or USB", "اختر الاتصال اللاسلكي أو USB")
         }
-        homeUi.stage.text=when {
+        val stageText = when {
             active -> tr("画面已就绪", "Projection ready", "جاهز")
             controller!=null -> controller?.connectionStage ?: ""
             else -> tr("未发起连接", "No connection started", "لم يبدأ الاتصال")
         }
+        homeUi.stage.text=stageText
+        if(active || connecting) {
+            homeUi.progress.visibility=View.VISIBLE
+            homeUi.progress.progress=if(active) 100 else stageProgress(stageText)
+        } else {
+            homeUi.progress.visibility=View.GONE
+        }
     }
     private fun showHome() {
         awaitingProjection=false; homeUi.render(); homeUi.view.visibility=View.VISIBLE
-        controls.visibility=View.GONE; quickActions.visibility=View.GONE; settingsButton.visibility=View.GONE; refreshHomeStatus()
+        controls.visibility=View.GONE; quickActions.visibility=View.GONE; refreshHomeStatus()
     }
     private fun showProjection() {
         awaitingProjection=false; homeUi.view.visibility=View.GONE
         controls.visibility=View.GONE; quickActions.visibility=View.GONE
-        settingsButton.visibility=View.VISIBLE
         videoBox.visibility=View.VISIBLE; video.visibility=View.VISIBLE; hideSystemBars()
         // Show the rendering target before waiting for decoded video. Layout/window changes
         // may replace the native Surface while Android keeps its Java wrapper.

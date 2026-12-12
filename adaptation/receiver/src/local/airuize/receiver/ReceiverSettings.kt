@@ -7,9 +7,9 @@ import com.shilapi.xcertplay.media.MediaAudioBuffer
 
 /** Values are validated before any protocol advertisement, regardless of UI input. */
 data class ReceiverSettings(
-    val width: Int = 1024, val height: Int = 600, val fps: Int = 30,
+    val width: Int = 1024, val height: Int = 576, val fps: Int = 30,
     val scale: Int = 10, val physicalMm: Int = 200, val physicalHeight: Boolean = false,
-    val inset: Int = 0, val bufferMillis: Int = 300, val volume: Int = 100,
+    val inset: Int = 0, val bufferMillis: Int = 350, val volume: Int = 100,
     val navigationDuck: Boolean = false, val audioFocus: Boolean = true,
     val networkMode: String = "direct", val language: String = "zh",
     val hevc: Boolean = false, val opus: Boolean = false,
@@ -42,10 +42,10 @@ data class ReceiverSettings(
             val p = context.getSharedPreferences("receiver-ui", Context.MODE_PRIVATE)
             return ReceiverSettings(
                 p.getInt("width", if(p.getBoolean("lowResolution", false)) 800 else 1024).coerceIn(640, 1920),
-                p.getInt("height", if(p.getBoolean("lowResolution", false)) 480 else 600).coerceIn(360, 1080),
+                p.getInt("height", if(p.getBoolean("lowResolution", false)) 480 else 576).coerceIn(360, 1080),
                 AirPlayDisplaySettings.sanitizeFps(p.getInt("fps", 30)), CarPlayDisplayScale.sanitize(p.getInt("scale", 10)),
                 AirPlayDisplaySettings.sanitizeWidthPhysicalMm(p.getInt("physicalMm", 200)), p.getBoolean("physicalHeight", false),
-                p.getInt("inset", 0).coerceIn(0, 120), MediaAudioBuffer.sanitize(p.getInt("bufferMillis", 300)),
+                p.getInt("inset", 0).coerceIn(0, 120), MediaAudioBuffer.sanitize(p.getInt("bufferMillis", 350)),
                 p.getInt("volume", 100).coerceIn(0, 100), p.getBoolean("navigationDuck", false), p.getBoolean("audioFocus", true),
                 p.getString("networkMode", "direct")!!.takeIf { it in listOf("saved", "app", "direct", "router") } ?: "direct",
                 p.getString("language", "zh")!!.takeIf { it in listOf("system", "zh", "en", "ar", "es", "ru") } ?: "en",

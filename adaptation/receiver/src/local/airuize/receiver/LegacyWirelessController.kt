@@ -20,7 +20,8 @@ import javax.jmdns.*
 class LegacyWirelessController(private val context: Context, private val sink: LegacyMediaSink,
     private val log: (String) -> Unit, private val displayWidth: Int = 1024, private val displayHeight: Int = 600, private val gpsEnabled: Boolean = true,
     private val onConnectionFailure: (String) -> Unit = {},
-    private val settings: ReceiverSettings = ReceiverSettings(), private val onHostUi: ()->Unit = {}) : Closeable {
+    private val settings: ReceiverSettings = ReceiverSettings(), private val onHostUi: ()->Unit = {},
+    private val onSessionActive: () -> Unit = {}) : Closeable {
     private val closed = CloseGate()
     private val resources = ArrayList<() -> Unit>()
     private val lock = Any()
@@ -186,7 +187,7 @@ class LegacyWirelessController(private val context: Context, private val sink: L
                         socket.tcpNoDelay = true; socket.keepAlive = true
                         val session = AirPlaySession(socket, config, identity, pairings, mfi,
                             object : AirPlaySessionListener {
-                                override fun onSessionActive(session: AirPlaySession) { activeSession = session; connectionStage="会话已激活，等待画面"; log("AirPlay 会话已激活，等待画面") }
+                                override fun onSessionActive(session: AirPlaySession) { activeSession = session; connectionStage="会话已激活，等待画面"; log("AirPlay 会话已激活，等待画面"); onSessionActive() }
                                 override fun onSessionEnded(session: AirPlaySession) {
                                     val wasActive = activeSession === session
                                     if(wasActive) activeSession = null
