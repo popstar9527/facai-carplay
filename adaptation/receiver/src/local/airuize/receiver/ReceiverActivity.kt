@@ -370,8 +370,8 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         if (!queued) log("Siri#$number 控制通道已关闭")
     }
 
-    // HID Consumer Control 报告序号（对照 AirPlayHid.mediaDescriptor 顺序）
-    private val mediaIndexPlayPause = 0
+    // HID Consumer Control 报告序号（对照 CarUp WheelAction.mediaPress：播放/暂停=3、下一首=4、上一首=5；0 为复位）
+    private val mediaIndexPlayPause = 3
     private val mediaIndexNext = 4
     private val mediaIndexPrev = 5
 
@@ -451,8 +451,8 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             }
         }
 
-        // 自定义映射优先分发（媒体/音量/首页/Siri）
-        val mapped = KeyMapPolicy.resolve(this, "win:$code")
+        // 自定义映射优先，未命中回落内置标准媒体键码（对齐 CarUp）；媒体键消费后不再走语音键识别。
+        val mapped = KeyMapPolicy.actionForWindow(this, code)
         if(mapped != KeyAction.NONE) {
             if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0) dispatchAction(mapped, "win:$code")
             return true

@@ -60,6 +60,7 @@ notes="CarPlay mini $version — Android 4.3/4.4 (API 18), armeabi-v7a.
 - Home page shows live status, stage and a progress bar with a percentage; it stays on home while connecting and enters CarPlay once the session activates.
 - Two-finger down-fling opens settings.
 - Canvas matches the real head-unit screen aspect ratio; smaller video queue and drop-oldest frame policy cut latency and stutter.
+- Steering wheel media keys: standard next/previous/play-pause key codes map by default (aligned with CarUp, learned bindings still take priority); play/pause HID report index corrected to 3.
 - Stability: reconnect circuit-breaker cooldown after repeated failures, hung-session self-healing, and a robust mode (800x480, 20 fps, 400ms buffer, HEVC off) for weak links.
 - Install on the car head unit, not the iPhone."
 

@@ -53,6 +53,28 @@ object KeyMapPolicy {
         return KeyAction.NONE
     }
 
+    /**
+     * 内置标准 Android 媒体键码默认动作（对齐 CarUp builtInAction）。
+     * 未在设置里学习绑定时，方向盘发来的标准媒体键也能直接触发切歌/播放暂停。
+     * 仅覆盖窗口 KeyEvent 键码；车厂自定义 MCU 字节键仍走学习映射。
+     */
+    fun builtInWindowAction(code: Int): KeyAction? = when (code) {
+        // KEYCODE_MEDIA_NEXT / KEYCODE_MEDIA_FAST_FORWARD
+        87, 90 -> KeyAction.MEDIA_NEXT
+        // KEYCODE_MEDIA_PREVIOUS / KEYCODE_MEDIA_REWIND
+        88, 89 -> KeyAction.MEDIA_PREV
+        // KEYCODE_MEDIA_PLAY_PAUSE / RECORD / PLAY / PAUSE / 353(PLAY_PAUSE 别名)
+        85, 79, 126, 127, 353 -> KeyAction.MEDIA_PLAY_PAUSE
+        else -> null
+    }
+
+    /** 学习绑定优先；未命中时回落内置标准媒体键码表。 */
+    fun actionForWindow(c: Context, code: Int): KeyAction {
+        val learned = resolve(c, "win:$code")
+        if (learned != KeyAction.NONE) return learned
+        return builtInWindowAction(code) ?: KeyAction.NONE
+    }
+
     // 学习模式：跨服务记录当前待绑定动作与截止时间。
     @Volatile var learningAction: KeyAction? = null
     @Volatile var learningUntil = 0L

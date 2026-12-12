@@ -81,6 +81,19 @@ class LegacyCompatibilityTest {
         for (code in listOf(219, 231, 1093, 965, 1221, 1118)) assertTrue(VoiceKeyPolicy.isWindowVoice(code))
         for (code in listOf(3, 4, 24, 25, 85, 304, 312)) assertFalse(VoiceKeyPolicy.isWindowVoice(code))
     }
+    @Test fun builtInMediaKeyCodesMapToTransportActions() {
+        // 未学习绑定时，标准 Android 媒体键码仍默认触发切歌/播放暂停（对齐 CarUp）。
+        assertEquals(KeyAction.MEDIA_NEXT, KeyMapPolicy.builtInWindowAction(87))
+        assertEquals(KeyAction.MEDIA_NEXT, KeyMapPolicy.builtInWindowAction(90))
+        assertEquals(KeyAction.MEDIA_PREV, KeyMapPolicy.builtInWindowAction(88))
+        assertEquals(KeyAction.MEDIA_PREV, KeyMapPolicy.builtInWindowAction(89))
+        assertEquals(KeyAction.MEDIA_PLAY_PAUSE, KeyMapPolicy.builtInWindowAction(85))
+        assertEquals(KeyAction.MEDIA_PLAY_PAUSE, KeyMapPolicy.builtInWindowAction(79))
+        assertEquals(KeyAction.MEDIA_PLAY_PAUSE, KeyMapPolicy.builtInWindowAction(126))
+        assertEquals(KeyAction.MEDIA_PLAY_PAUSE, KeyMapPolicy.builtInWindowAction(127))
+        assertNull(KeyMapPolicy.builtInWindowAction(219))
+        assertNull(KeyMapPolicy.builtInWindowAction(93))
+    }
     @Test fun steeringVoiceDeduplicatesWindowAndMcuDeliveryButAllowsNextPress() {
         val gate = VoiceKeyGate()
         assertTrue(gate.accept(1000))

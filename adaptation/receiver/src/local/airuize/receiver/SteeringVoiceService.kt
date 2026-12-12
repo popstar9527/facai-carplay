@@ -35,6 +35,10 @@ class SteeringVoiceService : Service() {
 
             var mapped = KeyMapPolicy.resolve(this@SteeringVoiceService, mcuKey)
             if (mapped == KeyAction.NONE) {
+                // MCU 字节若对应标准媒体键码，同样按内置默认表触发（对齐 CarUp），再回落语音键识别。
+                mapped = KeyMapPolicy.builtInWindowAction(raw and 255) ?: KeyAction.NONE
+            }
+            if (mapped == KeyAction.NONE) {
                 mapped = when (VoiceKeyPolicy.mcuAction(raw)) {
                     VoiceKeyPolicy.Action.SIRI -> KeyAction.SIRI
                     VoiceKeyPolicy.Action.OPEN -> KeyAction.OPEN_HOME
