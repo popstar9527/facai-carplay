@@ -18,15 +18,28 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
     val view=ScrollView(activity).apply { setBackgroundColor(Color.rgb(12,17,27)); isFillViewport=true }
     val status=TextView(activity).apply { setTextColor(Color.rgb(168,182,202)); textSize=17f }
     val stage=TextView(activity).apply { setTextColor(Color.rgb(120,134,156)); textSize=14f; setPadding(0,dp(2),0,dp(6)) }
-    val progress=ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
-        max=100; progress=0; visibility=View.GONE; minimumHeight=dp(10)
-        isIndeterminate=false
+    val progress: View
+    private val fill: View
+    private var currentPct=0
+    init {
         val track=GradientDrawable().apply { setColor(Color.rgb(35,48,66)); setCornerRadius(dp(6).toFloat()) }
-        val fill=GradientDrawable().apply { setColor(Color.rgb(90,170,255)); setCornerRadius(dp(6).toFloat()) }
-        background=track
-        progressDrawable=fill
-        setPadding(0,dp(6),0,dp(6))
+        val f=GradientDrawable().apply { setColor(Color.rgb(90,170,255)); setCornerRadius(dp(6).toFloat()) }
+        fill=View(activity).apply { background=f; setPadding(0,0,0,0) }
+        val bar=FrameLayout(activity).apply {
+            visibility=View.GONE; minimumHeight=dp(10); clipChildren=true; background=track
+            addView(fill, FrameLayout.LayoutParams(0,-1))
+        }
+        bar.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> applyProgress() }
+        progress=bar
     }
+    private fun applyProgress() {
+        if(progress.width>0) {
+            val w=Math.round(progress.width*currentPct/100f)
+            fill.layoutParams=FrameLayout.LayoutParams(Math.max(w,0),-1)
+            fill.requestLayout()
+        }
+    }
+    fun setProgress(pct:Int){ currentPct=pct; applyProgress() }
     val percent=TextView(activity).apply {
         setTextColor(Color.rgb(166,200,255)); textSize=14f; visibility=View.GONE
         setPadding(dp(10),0,0,0); minWidth=dp(48); gravity=Gravity.END
@@ -89,7 +102,7 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
             card.addView(label(text("无线 CarPlay（优先）","WIRELESS CARPLAY (preferred)","CarPlay لاسلكي"),12f).apply { setTextColor(Color.rgb(166,200,255)) })
             (status.parent as? LinearLayout)?.removeView(status); card.addView(status)
             val row=LinearLayout(activity).apply { setOrientation(LinearLayout.HORIZONTAL); setGravity(Gravity.CENTER_VERTICAL) }
-            (progress.parent as? LinearLayout)?.removeView(progress); row.addView(progress, LinearLayout.LayoutParams(0,-2,1f))
+            (progress.parent as? LinearLayout)?.removeView(progress); row.addView(progress, LinearLayout.LayoutParams(0,dp(10),1f))
             (percent.parent as? LinearLayout)?.removeView(percent); row.addView(percent, LinearLayout.LayoutParams(-2,-2))
             card.addView(row)
             (stage.parent as? LinearLayout)?.removeView(stage); card.addView(stage)

@@ -315,7 +315,7 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         val pct = if(active) 100 else if(connecting) stageProgress(stageText) else 0
         if(active || connecting) {
             homeUi.progress.visibility=View.VISIBLE
-            homeUi.progress.progress=pct
+            homeUi.setProgress(pct)
             homeUi.percent.visibility=View.VISIBLE
             homeUi.percent.text="$pct%"
         } else {
