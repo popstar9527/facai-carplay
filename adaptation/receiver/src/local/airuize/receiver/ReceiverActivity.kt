@@ -552,7 +552,13 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             finally { try { output?.stop() } catch (_: Exception) {}; try { output?.release() } catch (_: Exception) {}; toneTesting.set(false) }
         }, "legacy-channel-test").apply { isDaemon = true; start() }
     }
-    private fun openSettings() { if(::homeUi.isInitialized) homeUi.render("settings") else ReceiverSettingsUi(this, ::log).show() }
+    private fun openSettings() {
+        if(::homeUi.isInitialized) {
+            // 投屏页 homeUi.view 为 GONE，必须先显式再渲染设置页，否则设置内容被隐藏、点按钮像没反应。
+            homeUi.view.visibility=View.VISIBLE
+            homeUi.render("settings")
+        } else ReceiverSettingsUi(this, ::log).show()
+    }
     private fun autoConnect() {
         if (destroyed || controller != null || sessionService?.hasConnectionRequest == true || LegacyWiredService.instance != null || selfTesting.get()) return
         val adapter = BluetoothAdapter.getDefaultAdapter()
