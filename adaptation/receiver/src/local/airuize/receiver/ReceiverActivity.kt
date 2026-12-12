@@ -22,6 +22,23 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var homeUi: ReceiverHomeUi
     private lateinit var quickActions: LinearLayout
     private var awaitingProjection = false
+    // 三指下滑手势状态（自实现，避免 GestureDetector 在多点下 e1 指针数恒为 1 的误判）。
+    private var gDownY = 0f
+    private var gPointers = 0
+    private var gFired = false
+    private fun handleThreeFingerGesture(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { gPointers = 1; gDownY = e.rawY; gFired = false }
+            MotionEvent.ACTION_POINTER_DOWN -> { gPointers = e.pointerCount }
+            MotionEvent.ACTION_POINTER_UP -> { gPointers = (e.pointerCount - 1).coerceAtLeast(0) }
+            MotionEvent.ACTION_MOVE -> {
+                gPointers = e.pointerCount
+                if (!gFired && gPointers >= 3 && e.rawY - gDownY > 60f) { gFired = true; openSettings(); return true }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { gPointers = 0; gFired = false }
+        }
+        return false
+    }
     private val usbDetached:()->Unit = {
         runOnUiThread {
             if(!destroyed && ::homeUi.isInitialized && controller?.activeSession==null) {
@@ -126,14 +143,8 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         val preferences = getSharedPreferences("receiver-ui", MODE_PRIVATE)
         val display = ReceiverSettings.read(this).display(); displayWidth=display.widthPixels; displayHeight=display.heightPixels
         val layout = FrameLayout(this).apply { layoutDirection = if(strings.language()=="ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
-        // 三指下滑进入设置（不影响投屏单/双指触摸）
-        val threeFling = GestureDetector(this, object: GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent?, vx: Float, vy: Float): Boolean {
-                if(e1!=null && e2!=null && e1.pointerCount>=3 && vy>200f && e2.rawY-e1.rawY>40f) { openSettings(); return true }
-                return false
-            }
-        })
-        layout.setOnTouchListener { _, e -> threeFling.onTouchEvent(e); false }
+        // 三指下滑进入设置（不影响投屏单/双指触摸）；手势同时挂到根布局与投屏 Surface 兜底。
+        layout.setOnTouchListener { _, e -> handleThreeFingerGesture(e); false }
         controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xee202020.toInt()) }
         var toolbar = LinearLayout(this)
         var buttonCount = 0
@@ -191,7 +202,7 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             }
         }
         video.setOnTouchListener { view, event ->
-            threeFling.onTouchEvent(event)
+            handleThreeFingerGesture(event)
             val session = controller?.activeSession ?: LegacyWiredService.instance?.activeSession
             if (session != null) {
                 val action = event.actionMasked

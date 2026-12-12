@@ -1,3 +1,9 @@
+# CarPlay mini 0.2.45 — 2026-12-12
+
+- 修复三指下滑进入设置在多点触摸下永不触发的问题：手势判定改为自实现指针计数（原 GestureDetector 依据首个 DOWN 事件的指针数，恒为 1），根布局与投屏 Surface 双路兜底。
+- 投屏页隐藏多余菜单与返回主页按钮，设置入口仅走三指下滑。
+- 主页保留连接状态与实时阶段提示，连接过程不跳转，出首帧后再进入投屏界面。
+
 # DiPlay 0.2.8 — 2026-09-30
 
 - Keep iPhone location reporting active across the wireless Bluetooth-to-Wi-Fi CarPlay handoff; limit location updates to one per second on wireless and USB.
