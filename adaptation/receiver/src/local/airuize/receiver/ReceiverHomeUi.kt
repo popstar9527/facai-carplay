@@ -23,6 +23,10 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
         progressDrawable=GradientDrawable().apply { setColor(Color.rgb(166,200,255)); setCornerRadius(dp(6).toFloat()) }
         setPadding(0,dp(6),0,dp(6))
     }
+    val percent=TextView(activity).apply {
+        setTextColor(Color.rgb(166,200,255)); textSize=14f; visibility=View.GONE
+        setPadding(dp(10),0,0,0); minWidth=dp(48); gravity=Gravity.END
+    }
     var page="home"; private set
     private fun dp(n:Int)=(n*activity.resources.displayMetrics.density+0.5f).toInt()
     private fun appVersion():String = try {
@@ -80,7 +84,10 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
             val card=column().apply { background=rounded(Color.rgb(21,30,44)); setPadding(dp(24),dp(24),dp(24),dp(24)) }
             card.addView(label(text("无线 CarPlay（优先）","WIRELESS CARPLAY (preferred)","CarPlay لاسلكي"),12f).apply { setTextColor(Color.rgb(166,200,255)) })
             (status.parent as? LinearLayout)?.removeView(status); card.addView(status)
-            (progress.parent as? LinearLayout)?.removeView(progress); card.addView(progress)
+            val row=LinearLayout(activity).apply { setOrientation(LinearLayout.HORIZONTAL); setGravity(Gravity.CENTER_VERTICAL) }
+            (progress.parent as? LinearLayout)?.removeView(progress); row.addView(progress, LinearLayout.LayoutParams(0,-2,1f))
+            (percent.parent as? LinearLayout)?.removeView(percent); row.addView(percent, LinearLayout.LayoutParams(-2,-2))
+            card.addView(row)
             (stage.parent as? LinearLayout)?.removeView(stage); card.addView(stage)
             button(card,text("连接 iPhone／返回 CarPlay","Connect iPhone / return to CarPlay","اتصال iPhone"),true,wireless)
             card.addView(label(text("保持车机热点可用，点击连接手机开始无线连接。","Keep the head-unit hotspot available. Tap Connect iPhone to start wireless CarPlay.","الاتصال التلقائي للهاتف المحفوظ"),14f))

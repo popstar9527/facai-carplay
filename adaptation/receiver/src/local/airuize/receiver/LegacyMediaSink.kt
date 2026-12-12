@@ -25,7 +25,7 @@ class LegacyMediaSink(private val log: (String) -> Unit, private val rendered: (
     @Volatile private var videoCodec = VideoCodec.H264
     private val coordinator = LegacyAudioCoordinator(context, settings, log)
     @Volatile private var recovery: (() -> Unit)? = null
-    private val video = ArrayBlockingQueue<ByteArray>(16)
+    private val video = ArrayBlockingQueue<ByteArray>(10)
     private val resync = AtomicBoolean(true)
     private val closed = AtomicBoolean(false)
     val diagnostics = MediaDiagnostics()
@@ -50,9 +50,12 @@ class LegacyMediaSink(private val log: (String) -> Unit, private val rendered: (
     override fun onVideoFrame(type: Int, naluBytes: ByteArray) {
         if (closed.get()) return
         diagnostics.videoReceived.incrementAndGet()
-        if (naluBytes.size > 2 * 1024 * 1024 || !video.offer(naluBytes.copyOf())) {
+        if (naluBytes.size > 2 * 1024 * 1024) { diagnostics.videoDropped.incrementAndGet(); return }
+        // 队列满时丢弃最旧一帧再入队，保持实时；不清空队列等待关键帧，避免画面跳变卡顿。
+        if (!video.offer(naluBytes.copyOf())) {
+            video.poll()
+            video.offer(naluBytes.copyOf())
             diagnostics.videoDropped.incrementAndGet()
-            video.clear(); resync.set(true)
         }
     }
     @Synchronized override fun onAudioStarted(id: AudioStreamId, format: com.shilapi.xcertplay.airplay.AudioFormat, firstSample: Int) {

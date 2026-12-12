@@ -203,7 +203,7 @@ class LegacyWiredService : VpnService() {
                 LockdownCarKitClient(mux).open(pair(),"DiPlay Legacy")
             }); log("Lockdown carkit ready")
             val iap=own(Iap2Session.open(carkit)); log("Wired iAP2 link ready")
-            val settings=ReceiverSettings.read(this); val display=settings.display(); nextFrame.set(true)
+            val settings=ReceiverSettings.read(this); val dm=getResources().displayMetrics; val display=settings.display(dm.widthPixels,dm.heightPixels); nextFrame.set(true)
             val hostMac=ncm.hostMac ?: byteArrayOf(2,0,0,0,0,43)
             val literal="fe80::2"
             val tun=own(Builder().addAddress(literal,64).addRoute("fe80::",64).setSession("DiPlay USB").setMtu(1500).establish() ?: error("VPN TUN rejected"))

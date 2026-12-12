@@ -135,7 +135,7 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             if (report.length > 60000) report.delete(0, report.length - 48000)
         }
         if (!RuntimeLogPolicy.updateUi(text)) return
-        if (!destroyed) runOnUiThread { if (!destroyed) { status.text = text; refreshHomeStatus(); val display=ReceiverSettings.read(this).display(); if(displayWidth!=display.widthPixels || displayHeight!=display.heightPixels) { displayWidth=display.widthPixels; displayHeight=display.heightPixels; videoBox.requestLayout() } } }
+        if (!destroyed) runOnUiThread { if (!destroyed) { status.text = text; refreshHomeStatus(); val dm=resources.displayMetrics; val display=ReceiverSettings.read(this).display(dm.widthPixels,dm.heightPixels); if(displayWidth!=display.widthPixels || displayHeight!=display.heightPixels) { displayWidth=display.widthPixels; displayHeight=display.heightPixels; videoBox.requestLayout() } } }
     }
     private val strings by lazy { LegacyStrings(this) }
     private fun tr(zh:String,en:String,ar:String):String = strings.translate(zh,en,ar)
@@ -143,7 +143,8 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_FULLSCREEN)
         val preferences = getSharedPreferences("receiver-ui", MODE_PRIVATE)
-        val display = ReceiverSettings.read(this).display(); displayWidth=display.widthPixels; displayHeight=display.heightPixels
+        val dm=resources.displayMetrics
+        val display = ReceiverSettings.read(this).display(dm.widthPixels,dm.heightPixels); displayWidth=display.widthPixels; displayHeight=display.heightPixels
         val layout = FrameLayout(this).apply { layoutDirection = if(strings.language()=="ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
         // 双指下滑进入设置（不影响投屏单指触摸）；手势同时挂到根布局与投屏 Surface 兜底。
         layout.setOnTouchListener { _, e -> handleTwoFingerGesture(e); false }
@@ -297,7 +298,7 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
     private fun refreshHomeStatus() {
         if(!::homeUi.isInitialized) return
         val active=controller?.activeSession!=null || LegacyWiredService.instance?.activeSession!=null
-        val connecting = sessionService?.hasConnectionRequest==true || awaitingProjection
+        val connecting = sessionService?.hasConnectionRequest==true || awaitingProjection || controller!=null
         homeUi.status.text=when {
             active -> tr("已连接，可返回 CarPlay", "Connected — return to CarPlay", "متصل")
             connecting -> tr("正在连接…", "Connecting…", "جار الاتصال")
@@ -309,11 +310,15 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             else -> tr("未发起连接", "No connection started", "لم يبدأ الاتصال")
         }
         homeUi.stage.text=stageText
+        val pct = if(active) 100 else if(connecting) stageProgress(stageText) else 0
         if(active || connecting) {
             homeUi.progress.visibility=View.VISIBLE
-            homeUi.progress.progress=if(active) 100 else stageProgress(stageText)
+            homeUi.progress.progress=pct
+            homeUi.percent.visibility=View.VISIBLE
+            homeUi.percent.text="$pct%"
         } else {
             homeUi.progress.visibility=View.GONE
+            homeUi.percent.visibility=View.GONE
         }
     }
     private fun showHome() {
@@ -576,11 +581,13 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         val adapter = BluetoothAdapter.getDefaultAdapter()
         if (adapter == null || !adapter.isEnabled) { log("自动连接需要先开启蓝牙"); return }
         val phones = adapter.bondedDevices.toList()
-        val saved = getSharedPreferences("receiver-ui", MODE_PRIVATE).getString("phoneAddress", null)
-        val remembered = phones.firstOrNull { it.address == saved }
+        val saved = getSharedPreferences("receiver-ui", MODE_PRIVATE).getString("phoneAddress", null)?.uppercase()
+        val remembered = phones.firstOrNull { it.address.uppercase() == saved }
         val candidates = phones.filter { it.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.PHONE }
-        val phone = remembered ?: candidates.singleOrNull() ?: phones.singleOrNull()
-        if (phone != null) { log("自动连接已保存或唯一的手机"); startPhone(phone) }
+        // 兜底：已保存地址不在当前枚举列表时，按地址取回设备，避免漏连上次手机。
+        val savedDevice = remembered ?: saved?.let { runCatching { adapter.getRemoteDevice(it) }.getOrNull() }
+        val phone = savedDevice ?: candidates.singleOrNull() ?: phones.singleOrNull()
+        if (phone != null) { log("自动连接已保存或唯一的手机：${phone.name ?: phone.address}"); startPhone(phone) }
         else if (phones.isNotEmpty()) { log("首次使用请选择 iPhone，以后打开应用将自动连接"); choosePhone() }
         else log("请先在车机上配对 iPhone")
     }
@@ -643,6 +650,10 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             if(controller?.activeSession!=null || LegacyWiredService.instance?.activeSession!=null) showProjection()
             else attachVideoSurface(true,"应用回到前台")
         }
+        // 回到前台且无活动会话/连接请求时，按开关自动回连上次配对的 iPhone。
+        val autoOpen = getSharedPreferences("receiver-ui",MODE_PRIVATE).getBoolean("autoOpenConnect",true)
+        if(autoOpen && controller?.activeSession==null && LegacyWiredService.instance?.activeSession==null
+            && sessionService?.hasConnectionRequest!=true && !selfTesting.get()) autoConnect()
     }
     override fun surfaceCreated(holder: SurfaceHolder) { attachVideoSurface(true,"Surface创建") }
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {

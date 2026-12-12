@@ -26,9 +26,16 @@ data class ReceiverSettings(
     fun effectiveFps() = if (robustMode) 20 else fps
     fun effectiveBufferMillis() = if (robustMode) 400 else bufferMillis
     fun effectiveHevc() = hevc && !robustMode
-    fun display(): AirPlayDisplayConfig {
-        val pixels = CarPlayDisplayScale.apply(AirPlayDisplayConfig(effectiveWidth(), effectiveHeight()), scale)
-        val mm = AirPlayDisplaySettings.resolvePhysicalSizeMm(pixels.widthPixels, pixels.heightPixels, effectiveWidth(), effectiveHeight(),
+    fun display(realW: Int = 0, realH: Int = 0): AirPlayDisplayConfig {
+        var baseW = effectiveWidth()
+        var baseH = effectiveHeight()
+        // 按车机真实屏幕宽高比自适应：以基准宽度推算高度，消除两侧/上下内黑边。
+        if (realW > 0 && realH > 0) {
+            val ratio = realW.toDouble() / realH
+            baseH = kotlin.math.round(baseW / ratio).toInt().coerceIn(360, 1080)
+        }
+        val pixels = CarPlayDisplayScale.apply(AirPlayDisplayConfig(baseW, baseH), scale)
+        val mm = AirPlayDisplaySettings.resolvePhysicalSizeMm(pixels.widthPixels, pixels.heightPixels, baseW, baseH,
             physicalMm, if (physicalHeight) AirPlayPhysicalSizeBasis.HEIGHT else AirPlayPhysicalSizeBasis.WIDTH)
         val edge = inset.coerceIn(0, minOf(pixels.widthPixels, pixels.heightPixels) / 4)
         return pixels.copy(fps = effectiveFps(), widthPhysicalMm = mm.widthMm, heightPhysicalMm = mm.heightMm,

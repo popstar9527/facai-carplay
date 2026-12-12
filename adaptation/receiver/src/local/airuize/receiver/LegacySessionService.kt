@@ -105,7 +105,8 @@ class LegacySessionService : Service() {
             controller?.close(); controller=null; sink?.close(); sink=null
             if(id!=generation.get() || !running) return@execute
             val settings=ReceiverSettings.read(this)
-            val display=settings.display()
+            val dm=resources.displayMetrics
+            val display=settings.display(dm.widthPixels,dm.heightPixels)
             var created: LegacyWirelessController? = null
             val media=LegacyMediaSink(::log, { created?.frameRendered(); if(nextFrame.compareAndSet(true,false)) frameObserver?.invoke() }, display.widthPixels,display.heightPixels,settings,this)
             val next=LegacyWirelessController(applicationContext,media,::log,display.widthPixels,display.heightPixels,settings.gps,

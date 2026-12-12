@@ -56,10 +56,11 @@ fi
 notes="CarPlay mini $version — Android 4.3/4.4 (API 18), armeabi-v7a.
 
 - Wireless-first; choose iPhone, manual disconnect / reconnect.
-- Home page shows live connection status, stage and a progress bar; it stays on home while connecting and enters CarPlay once the session activates (first frame as fallback).
-- Two-finger down-fling opens settings; auto-reconnect with exponential backoff.
-- Boot reconnects to the last paired iPhone; steering-wheel voice key kept.
-- Wider 16:9 default canvas and larger audio buffer to reduce side black bars and audio stutter; stability: reconnect circuit-breaker cooldown after repeated failures, hung-session self-healing, and a robust mode (800x480, 20 fps, 400ms buffer, HEVC off) for weak links.
+- Opens and returns to the last paired iPhone automatically; boot reconnects to it.
+- Home page shows live status, stage and a progress bar with a percentage; it stays on home while connecting and enters CarPlay once the session activates.
+- Two-finger down-fling opens settings.
+- Canvas matches the real head-unit screen aspect ratio; smaller video queue and drop-oldest frame policy cut latency and stutter.
+- Stability: reconnect circuit-breaker cooldown after repeated failures, hung-session self-healing, and a robust mode (800x480, 20 fps, 400ms buffer, HEVC off) for weak links.
 - Install on the car head unit, not the iPhone."
 
 echo "==> Creating release $tag on $repo ..."
