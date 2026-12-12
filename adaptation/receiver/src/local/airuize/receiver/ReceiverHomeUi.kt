@@ -17,6 +17,7 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
     private val settings:()->Unit, private val diagnostics:()->Unit, private val headUnit:()->Unit,private val settingsPage:(LinearLayout)->Unit) {
     val view=ScrollView(activity).apply { setBackgroundColor(Color.rgb(12,17,27)); isFillViewport=true }
     val status=TextView(activity).apply { setTextColor(Color.rgb(168,182,202)); textSize=17f }
+    val stage=TextView(activity).apply { setTextColor(Color.rgb(120,134,156)); textSize=14f; setPadding(0,dp(2),0,dp(6)) }
     var page="home"; private set
     private fun dp(n:Int)=(n*activity.resources.displayMetrics.density+0.5f).toInt()
     private fun appVersion():String = try {
@@ -74,6 +75,7 @@ class ReceiverHomeUi(private val activity: Activity, private val text: (String,S
             val card=column().apply { background=rounded(Color.rgb(21,30,44)); setPadding(dp(24),dp(24),dp(24),dp(24)) }
             card.addView(label(text("无线 CarPlay（优先）","WIRELESS CARPLAY (preferred)","CarPlay لاسلكي"),12f).apply { setTextColor(Color.rgb(166,200,255)) })
             (status.parent as? LinearLayout)?.removeView(status); card.addView(status)
+            (stage.parent as? LinearLayout)?.removeView(stage); card.addView(stage)
             button(card,text("连接 iPhone／返回 CarPlay","Connect iPhone / return to CarPlay","اتصال iPhone"),true,wireless)
             card.addView(label(text("保持车机热点可用，点击连接手机开始无线连接。","Keep the head-unit hotspot available. Tap Connect iPhone to start wireless CarPlay.","الاتصال التلقائي للهاتف المحفوظ"),14f))
             button(card,text("更多操作（选择／重连／断开／USB）","More (choose / reconnect / disconnect / USB)","المزيد"),action=::moreMenu)

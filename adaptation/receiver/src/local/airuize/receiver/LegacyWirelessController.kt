@@ -26,6 +26,9 @@ class LegacyWirelessController(private val context: Context, private val sink: L
     private val lock = Any()
     @Volatile var activeSession: AirPlaySession? = null
         private set
+    /** Human-readable current connection stage, surfaced on the home page. */
+    @Volatile var connectionStage: String = "等待发起"
+        private set
     private val sessions = Collections.synchronizedList(ArrayList<AirPlaySession>())
     private var multicastLock: WifiManager.MulticastLock? = null
     private val firstFrame = AtomicBoolean(false)
@@ -41,8 +44,9 @@ class LegacyWirelessController(private val context: Context, private val sink: L
     private val resolvedControls = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var listenerSocket: ServerSocket? = null
     @Volatile private var starter: Thread? = null
-    private fun progress(text: String) { log(FailureDiagnostics.progress(text)) }
+    private fun progress(text: String) { connectionStage=text; log(FailureDiagnostics.progress(text)) }
     private fun failure(stage: String, error: Throwable) {
+        connectionStage="$stage 失败：${error.javaClass.simpleName}"
         FailureDiagnostics.lines(stage, error).forEach(log)
         log("$stage 失败：${error.javaClass.simpleName}")
     }
@@ -52,8 +56,8 @@ class LegacyWirelessController(private val context: Context, private val sink: L
         if (activeSession != null || tunnelAccepted.get()) log("蓝牙通道结束，保留已经建立的 Wi-Fi 会话")
         else { close(); onConnectionFailure("启动失败：$stage") }
     }
-    fun frameRendered() { if (firstFrame.compareAndSet(false, true)) log("已输出首帧：CarPlay 视频接收和解码链路已运行") }
-    fun diagnosticSummary(): String = "连接统计：已停止=${closed.get()}；TCP接入=${acceptedConnections.get()}；会话激活=${activeSession != null}；已输出首帧=${firstFrame.get()}；iAP隧道曾接入=${tunnelAccepted.get()}；${handoff.summary()}；车机GPS上报启用=$gpsEnabled（实际发送看定位日志）；CAN车速=只读接入（实际有效性见日志）；独立车速需要已核对挡位映射；音频焦点/持续重连=后台管理；方向盘语音=MCU回调实机通过；音频SETUP请求=${audioSetupRequests.get()}；已协商收音流累计=${microphoneNegotiatedRequests.get()}；最近收音协商=$microphoneNegotiation"
+    fun frameRendered() { if (firstFrame.compareAndSet(false, true)) { connectionStage="已输出首帧"; log("已输出首帧：CarPlay 视频接收和解码链路已运行") } }
+    fun diagnosticSummary(): String = "连接阶段：$connectionStage；连接统计：已停止=${closed.get()}；TCP接入=${acceptedConnections.get()}；会话激活=${activeSession != null}；已输出首帧=${firstFrame.get()}；iAP隧道曾接入=${tunnelAccepted.get()}；${handoff.summary()}；车机GPS上报启用=$gpsEnabled（实际发送看定位日志）；CAN车速=只读接入（实际有效性见日志）；独立车速需要已核对挡位映射；音频焦点/持续重连=后台管理；方向盘语音=MCU回调实机通过；音频SETUP请求=${audioSetupRequests.get()}；已协商收音流累计=${microphoneNegotiatedRequests.get()}；最近收音协商=$microphoneNegotiation"
     private fun armHandoffWatchdog() {
         if (!handoffTimerStarted.compareAndSet(false, true)) return
         Thread({
@@ -101,7 +105,7 @@ class LegacyWirelessController(private val context: Context, private val sink: L
     }
     private fun bootstrap(phone: BluetoothDevice, microphone: Boolean) {
         var stage = "检查车机热点和认证素材"
-        fun step(value: String) { stage = value; log("启动阶段：$value") }
+        fun step(value: String) { stage = value; connectionStage=value; log("启动阶段：$value") }
         try {
             step(stage)
             val adapter = BluetoothAdapter.getDefaultAdapter() ?: error("Android 蓝牙不可用")
@@ -182,7 +186,7 @@ class LegacyWirelessController(private val context: Context, private val sink: L
                         socket.tcpNoDelay = true; socket.keepAlive = true
                         val session = AirPlaySession(socket, config, identity, pairings, mfi,
                             object : AirPlaySessionListener {
-                                override fun onSessionActive(session: AirPlaySession) { activeSession = session; log("AirPlay 会话已激活，等待画面") }
+                                override fun onSessionActive(session: AirPlaySession) { activeSession = session; connectionStage="会话已激活，等待画面"; log("AirPlay 会话已激活，等待画面") }
                                 override fun onSessionEnded(session: AirPlaySession) {
                                     val wasActive = activeSession === session
                                     if(wasActive) activeSession = null

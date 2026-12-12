@@ -268,10 +268,16 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
     }
     private fun refreshHomeStatus() {
         if(!::homeUi.isInitialized) return
+        val active=controller?.activeSession!=null || LegacyWiredService.instance?.activeSession!=null
         homeUi.status.text=when {
-            controller?.activeSession!=null || LegacyWiredService.instance?.activeSession!=null -> tr("已连接，可返回 CarPlay", "Connected — return to CarPlay", "متصل")
+            active -> tr("已连接，可返回 CarPlay", "Connected — return to CarPlay", "متصل")
             sessionService?.hasConnectionRequest==true || awaitingProjection -> tr("正在连接…", "Connecting…", "جار الاتصال")
             else -> tr("请选择无线或 USB 连接", "Choose wireless or USB", "اختر الاتصال اللاسلكي أو USB")
+        }
+        homeUi.stage.text=when {
+            active -> tr("画面已就绪", "Projection ready", "جاهز")
+            controller!=null -> controller?.connectionStage ?: ""
+            else -> tr("未发起连接", "No connection started", "لم يبدأ الاتصال")
         }
     }
     private fun showHome() {
@@ -542,9 +548,10 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         if (toneTesting.get()) { log("请等待声音通道短音结束再连接"); return }
         getSharedPreferences("receiver-ui", MODE_PRIVATE).edit().putString("phoneAddress", phone.address).commit()
         val service = sessionService ?: run { log("Session service starting"); return }
-        showProjection()
+        // 连接过程留在主页显示进度与阶段；出首帧后由首帧观察者进入 CarPlay 投屏页。
         awaitingProjection=true
-        log("显示准备：无线连接开始前已显示投屏页；不等待首帧才隐藏首页")
+        if(::homeUi.isInitialized) { showHome() }
+        log("无线连接发起：主页保持可见，等待首帧后再进入 CarPlay 界面")
         stopService(android.content.Intent(this,LegacyWiredService::class.java))
         service.connect(phone)
         sessionMicrophoneEnabled = microphone.isChecked && microphonePermissionGranted()
