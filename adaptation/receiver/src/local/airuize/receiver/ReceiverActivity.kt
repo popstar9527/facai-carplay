@@ -117,7 +117,7 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         VoiceKeyJournal.drain().forEach(::log)
         log(SystemServiceDiagnostics.snapshot(this))
         val scr=ScreenMetrics.realSize(this)
-        log("显示状态：页面=${homeUi.page}；首页可见=${homeUi.view.visibility==View.VISIBLE}；视频可见=${video.isShown}；View=${video.width}x${video.height}；Surface=${surfaceWidth}x${surfaceHeight}；物理屏=${scr.width}x${scr.height}（比例=${"%.2f".format(scr.ratio)}）；目标=${displayWidth}x${displayHeight}；等待首帧=$awaitingProjection")
+        log("显示状态：页面=${homeUi.page}；首页可见=${homeUi.view.visibility==View.VISIBLE}；视频可见=${video.isShown}；View=${video.width}x${video.height}；Surface=${surfaceWidth}x${surfaceHeight}；物理屏=${scr.width}x${scr.height}；目标=${displayWidth}x${displayHeight}；等待首帧=$awaitingProjection")
         log("麦克风配置：RECORD_AUDIO权限=${microphonePermissionGranted()}；本会话启用=$sessionMicrophoneEnabled；API18在安装时授权；无运行时权限弹窗")
         sessionMicrophoneEnabled=sessionService?.microphoneEnabled ?: sessionMicrophoneEnabled
         controller?.let { log(it.diagnosticSummary()) }
@@ -294,6 +294,7 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         stage.contains("组播锁") -> 28
         stage.contains("TCP") -> 20
         stage.contains("启动参数") -> 10
+        stage.contains("检查") || stage.contains("等待发起") || stage.contains("未发起") -> 5
         else -> 40
     }
     private fun refreshHomeStatus() {
