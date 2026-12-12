@@ -136,9 +136,9 @@ class LegacyWirelessController(private val context: Context, private val sink: L
                 context.assets.open("offline-mfi/$name").use { input -> destination.outputStream().use { input.copyTo(it) } }
             }
             val mfi = LocalMfiAuthenticationClient.load(authenticationDirectory)
-            val dm=context.resources.displayMetrics
+            val scr=ScreenMetrics.realSize(context)
             val config = AirPlayConfig("DiPlay Legacy", deviceId, btMac, "950.7.1",
-                settings.display(dm.widthPixels,dm.heightPixels), rightHandDrive = settings.rightHandDrive, hevc = settings.effectiveHevc() && CodecCapabilities.hevc(), microphone = microphone,
+                settings.display(scr.width,scr.height), rightHandDrive = settings.rightHandDrive, hevc = settings.effectiveHevc() && CodecCapabilities.hevc(), microphone = microphone,
                 opus = settings.opus && CodecCapabilities.opus(), icons = LegacyOem.icons(),
                 manufacturer = "DiPlay Legacy", model = "iMX6-Android43", oemLabel = "DiPlay")
             val media = CarPlayMediaEngine(sink, microphoneEnabled = microphone)

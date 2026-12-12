@@ -116,7 +116,8 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
     private fun diagnosticSummary() {
         VoiceKeyJournal.drain().forEach(::log)
         log(SystemServiceDiagnostics.snapshot(this))
-        log("显示状态：页面=${homeUi.page}；首页可见=${homeUi.view.visibility==View.VISIBLE}；视频可见=${video.isShown}；View=${video.width}x${video.height}；Surface=${surfaceWidth}x${surfaceHeight}；Surface有效=${video.holder.surface.isValid}；目标=${displayWidth}x${displayHeight}；等待首帧=$awaitingProjection")
+        val scr=ScreenMetrics.realSize(this)
+        log("显示状态：页面=${homeUi.page}；首页可见=${homeUi.view.visibility==View.VISIBLE}；视频可见=${video.isShown}；View=${video.width}x${video.height}；Surface=${surfaceWidth}x${surfaceHeight}；物理屏=${scr.width}x${scr.height}（比例=${"%.2f".format(scr.ratio)}）；目标=${displayWidth}x${displayHeight}；等待首帧=$awaitingProjection")
         log("麦克风配置：RECORD_AUDIO权限=${microphonePermissionGranted()}；本会话启用=$sessionMicrophoneEnabled；API18在安装时授权；无运行时权限弹窗")
         sessionMicrophoneEnabled=sessionService?.microphoneEnabled ?: sessionMicrophoneEnabled
         controller?.let { log(it.diagnosticSummary()) }
@@ -135,7 +136,7 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
             if (report.length > 60000) report.delete(0, report.length - 48000)
         }
         if (!RuntimeLogPolicy.updateUi(text)) return
-        if (!destroyed) runOnUiThread { if (!destroyed) { status.text = text; refreshHomeStatus(); val dm=resources.displayMetrics; val display=ReceiverSettings.read(this).display(dm.widthPixels,dm.heightPixels); if(displayWidth!=display.widthPixels || displayHeight!=display.heightPixels) { displayWidth=display.widthPixels; displayHeight=display.heightPixels; videoBox.requestLayout() } } }
+        if (!destroyed) runOnUiThread { if (!destroyed) { status.text = text; refreshHomeStatus(); val scr=ScreenMetrics.realSize(this); val display=ReceiverSettings.read(this).display(scr.width,scr.height); if(displayWidth!=display.widthPixels || displayHeight!=display.heightPixels) { displayWidth=display.widthPixels; displayHeight=display.heightPixels; videoBox.requestLayout() } } }
     }
     private val strings by lazy { LegacyStrings(this) }
     private fun tr(zh:String,en:String,ar:String):String = strings.translate(zh,en,ar)
@@ -143,8 +144,8 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_FULLSCREEN)
         val preferences = getSharedPreferences("receiver-ui", MODE_PRIVATE)
-        val dm=resources.displayMetrics
-        val display = ReceiverSettings.read(this).display(dm.widthPixels,dm.heightPixels); displayWidth=display.widthPixels; displayHeight=display.heightPixels
+        val scr=ScreenMetrics.realSize(this)
+        val display = ReceiverSettings.read(this).display(scr.width,scr.height); displayWidth=display.widthPixels; displayHeight=display.heightPixels
         val layout = FrameLayout(this).apply { layoutDirection = if(strings.language()=="ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
         // 双指下滑进入设置（不影响投屏单指触摸）；手势同时挂到根布局与投屏 Surface 兜底。
         layout.setOnTouchListener { _, e -> handleTwoFingerGesture(e); false }
@@ -577,7 +578,7 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         } else ReceiverSettingsUi(this, ::log).show()
     }
     private fun autoConnect() {
-        if (destroyed || controller != null || sessionService?.hasConnectionRequest == true || LegacyWiredService.instance != null || selfTesting.get()) return
+        if (destroyed || controller != null || sessionService?.hasConnectionRequest == true || LegacyWiredService.instance?.activeSession != null || selfTesting.get()) return
         val adapter = BluetoothAdapter.getDefaultAdapter()
         if (adapter == null || !adapter.isEnabled) { log("自动连接需要先开启蓝牙"); return }
         val phones = adapter.bondedDevices.toList()
