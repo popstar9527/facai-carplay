@@ -185,13 +185,13 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
         videoBox.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
             val availableWidth = right - left; val availableHeight = bottom - top
             if (availableWidth > 0 && availableHeight > 0) {
-                val width = minOf(availableWidth, availableHeight * displayWidth / displayHeight)
-                val height = width * displayHeight / displayWidth
-                if (video.layoutParams.width != width || video.layoutParams.height != height)
-                    video.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
+                // 自适应铺满车机屏幕；视频帧比例由解码器/Surface 适配，不再按固定画布比例留黑边。
+                if (video.layoutParams.width != availableWidth || video.layoutParams.height != availableHeight)
+                    video.layoutParams = FrameLayout.LayoutParams(availableWidth, availableHeight, Gravity.CENTER)
             }
         }
         video.setOnTouchListener { view, event ->
+            threeFling.onTouchEvent(event)
             val session = controller?.activeSession ?: LegacyWiredService.instance?.activeSession
             if (session != null) {
                 val action = event.actionMasked
@@ -286,7 +286,7 @@ class ReceiverActivity : Activity(), SurfaceHolder.Callback {
     }
     private fun showProjection() {
         awaitingProjection=false; homeUi.view.visibility=View.GONE
-        controls.visibility=View.GONE; quickActions.visibility=View.VISIBLE
+        controls.visibility=View.GONE; quickActions.visibility=View.GONE
         videoBox.visibility=View.VISIBLE; video.visibility=View.VISIBLE; hideSystemBars()
         // Show the rendering target before waiting for decoded video. Layout/window changes
         // may replace the native Surface while Android keeps its Java wrapper.
